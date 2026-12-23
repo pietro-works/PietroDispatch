@@ -9,13 +9,17 @@
     "render": "node renderer/news.mjs",
     "studio": "node tools/studio-server.mjs",
     "quote": "node renderer/quote.mjs",
-    "scan": "node tools/scan-assets.mjs"
+    "scan": "node tools/scan-assets.mjs",
+    "social": "node pipeline/social/run.mjs",
+    "test:social": "node --test pipeline/social/social.test.mjs"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
+    "human-typing": "^0.5.0",
     "openai": "^4.0.0",
+    "playwright-core": "1.61.0",
     "sharp": "^0.33.0"
   }
 }

@@ -10,6 +10,7 @@
  *   node publish.mjs apply-plan --plan <plan.json> [--dry-run] [--headful]
  *   node publish.mjs unschedule --ids <id1,id2,...> [--dry-run] [--headful]
  *   node publish.mjs verify [--headful]
+ *   any mode: [--browser chrome|playwright]   default chrome
  *
  * asset ids come from db/assets.json (run scan-assets.mjs first). A slot is reserved per
  * asset; a slot already holding a live booking (pending/scheduled/verified) is skipped.
@@ -29,7 +30,7 @@ const LIVE = new Set(['pending', 'scheduled', 'verified']);
 
 function parseArgs() {
   const [mode = 'help', ...rest] = process.argv.slice(2);
-  const o = { mode, ids: null, plan: null, dryRun: false, headless: true, max: Infinity, loginTimeout: 600, keepOpen: false };
+  const o = { mode, ids: null, plan: null, dryRun: false, headless: true, max: Infinity, loginTimeout: 600, keepOpen: false, browser: 'chrome' };
   for (let i = 0; i < rest.length; i += 1) {
     const a = rest[i];
     if (a === '--ids') o.ids = rest[++i].split(',').map((s) => s.trim()).filter(Boolean);
@@ -38,11 +39,19 @@ function parseArgs() {
     else if (a === '--headless') o.headless = true;   // default; kept so old commands still parse
     else if (a === '--headful') o.headless = false;   // opt-in only: a visible Chrome window, e.g. to log in once
     else if (a === '--keep-open') o.keepOpen = true;
+    else if (a === '--browser') { o.browser = rest[++i]; if (!['chrome', 'playwright'].includes(o.browser)) throw new Error(`--browser must be chrome or playwright, got ${o.browser}`); }
     else if (a === '--max') o.max = Number(rest[++i]);
     else if (a === '--login-timeout') o.loginTimeout = Number(rest[++i]);
     else throw new Error(`Unknown argument: ${a}`);
   }
   return o;
+}
+
+/** Chrome over CDP is the default; --browser playwright uses the isolated profile in pipeline/social. */
+async function withBrowser(opts, fn) {
+  if (opts.browser !== 'playwright') return runWithChrome(opts, fn);
+  const { runWithPlaywright } = await import('../pipeline/social/browser.mjs');
+  return runWithPlaywright(opts, fn);
 }
 
 function utc() { return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'); }
@@ -74,7 +83,7 @@ async function withCalendarLock(fn) {
 
 async function ensureLogin(page, opts) {
   if (await isLoggedIn(page)) return;
-  if (opts.headless) throw new Error('Not logged in and running headless. Run "discover --headful" once to authenticate the profile.');
+  if (opts.headless) throw new Error(`Not logged in and running headless. Run "discover${opts.browser === 'playwright' ? ' --browser playwright' : ''} --headful" once to authenticate the profile.`);
   console.log(`Log in to LinkedIn in the opened Chrome window. Waiting up to ${opts.loginTimeout}s...`);
   if (!await waitForLogin(page, opts.loginTimeout)) throw new Error('LinkedIn login was not detected before timeout');
 }
@@ -152,7 +161,7 @@ async function scheduleBookings(bookings, rows, opts) {
   // caller holds withCalendarLock (PACS0007)
   let abort = null;
   try {
-  await runWithChrome(opts, async ({ page, sessionId, client }) => {
+  await withBrowser(opts, async ({ page, sessionId, client }) => {
     await ensureLogin(page, opts);
     for (const b of bookings) {
       // Another run may have scheduled this asset while we were booking; a fresh read guards
@@ -205,7 +214,7 @@ async function scheduleBookings(bookings, rows, opts) {
 
 /**
  * apply-plan: schedule assets into EXPLICIT slots picked in the Studio week planner.
- * Plan file: [{ asset_id, slot_iso, slot_local }]. Bypasses the parity pools on purpose
+ * Plan file: [{ asset_id, slot_iso, slot_local, caption_override?, source_run? }]. Bypasses the parity pools on purpose
  * (that is the point of dragging), so fluxograms and any future managed type schedule fine.
  * Validation still refuses: unknown asset, manual_only, an asset with a live booking,
  * a slot already live-taken, a duplicate slot inside the plan, or a slot < 30 min away.
@@ -236,7 +245,8 @@ async function modeApplyPlan(opts) {
     seen.add(p.slot_iso);
     bookings.push({
       asset_id: a.asset_id, type: a.type, kind: a.kind, title: a.title || a.slug,
-      media_path: a.media_path, caption: a.caption,
+      media_path: a.media_path, caption: p.caption_override || a.caption,
+      ...(p.source_run ? { source_run: p.source_run } : {}),
       slot_local: p.slot_local || p.slot_iso, slot_iso: p.slot_iso,
       status: 'pending', attempts: 0, li_result: '', updated_at_utc: utc(),
     });
@@ -278,7 +288,7 @@ async function modeUnschedule(opts) {
   if (!targets.length) return;
 
   const removed = new Set();
-  await runWithChrome(opts, async ({ page, sessionId, client }) => {
+  await withBrowser(opts, async ({ page, sessionId, client }) => {
     await ensureLogin(page, opts);
     for (const b of targets) {
       try {
@@ -304,7 +314,7 @@ async function modeUnschedule(opts) {
 }
 
 async function modeDiscover(opts) {
-  await runWithChrome(opts, async ({ page }) => {
+  await withBrowser(opts, async ({ page }) => {
     await ensureLogin(page, opts);
     const shot = await screenshot(page, SHOTS_DIR, 'discover').catch(() => '');
     console.log(`logged_in=true screenshot=${shot}`);
@@ -325,7 +335,7 @@ async function modeVerify(opts) {
   console.log(`calendar: ${expected.length} live future bookings`);
   const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
   let bad = false;
-  await runWithChrome(opts, async ({ page }) => {
+  await withBrowser(opts, async ({ page }) => {
     await ensureLogin(page, opts);
     const list = await readScheduledList(page);
     const byWhen = new Map(list.entries.map((e) => [e.when, e]));

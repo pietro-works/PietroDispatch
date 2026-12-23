@@ -1,0 +1,28 @@
+{
+  "rewrite": {
+    "model": "gpt-6.3-astra",
+    "factCheckModel": "gpt-6.3-astra",
+    "factCheck": true,
+    "specPath": "prompts/HUMANIZE.md",
+    "maxAttempts": 3,
+    "maxChars": 3000,
+    "timeoutMs": 120000
+  },
+  "browser": {
+    "profileRoot": "~/.pietro-dispatch/browser",
+    "profile": "linkedin",
+    "channel": "chromium",
+    "viewport": { "width": 1440, "height": 1200 },
+    "locale": "en-US",
+    "timezoneId": null,
+    "timeoutMs": 45000,
+    "permissions": {},
+    "cookies": { "keepDomains": ["linkedin.com"] },
+    "network": { "proxy": null, "offline": false, "blockedHosts": [] }
+  },
+  "textInput": { "adapter": "playwright-keyboard" },
+  "reserved": {
+    "M04_browser_configuration": { "enabled": false },
+    "M05_interaction": { "enabled": false }
+  }
+}
