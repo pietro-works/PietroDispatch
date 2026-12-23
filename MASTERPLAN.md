@@ -27,7 +27,7 @@ Each run is a fresh routine session. It searches the web, picks and writes the c
 
 Pull these into the repo. Do not regenerate them; they are the source of truth. These are now vendored into the repo at the paths below; the Drive locations are recorded here as the upstream source if they ever need refreshing.
 
-The render assets (`news.html`, `pietro-portrait.png`, the three `hero-dot-matrix-static.*`) live in `pietro.works/gen/quote/`, the quote-card project the renderer was adapted from. Copy the live `news.html` from there, since that is the file Pietro edits by hand. The brand visual system (`pietro-tokens.css`, `DESIGN.md`, and the design references) lives in `pietro.works/design/`. That is the source of truth for color, type, and the gradient accent, so any new brand asset must match it.
+The render assets (`news.html`, `pietro-portrait.png`, the three `hero-dot-matrix-static.*`) live in `renderer/`. The quote-card project in pietro.works they were adapted from is retired; quote data lives in `quotes/`. Copy the live `news.html` from there, since that is the file Pietro edits by hand. The brand visual system (`pietro-tokens.css`, `DESIGN.md`, and the design references) lives in `pietro.works/design/`. That is the source of truth for color, type, and the gradient accent, so any new brand asset must match it.
 
 - `PIETRO_WORKS_VOICE.MD` → copy to `prompts/PIETRO_WORKS_VOICE.MD`. The brand voice. Sections 1 to 3 drive generation, section 4 is the revision pass, section 2.7 holds real posts to imitate. This outranks any voice description elsewhere.
 - `HUMANIZE.md` → copy to `prompts/HUMANIZE.md`. Typography and anti-pattern rules. Applies to the post bodies and to anything you write.

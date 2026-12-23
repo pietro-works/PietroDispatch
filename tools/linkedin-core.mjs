@@ -2,7 +2,7 @@
 /**
  * linkedin-core.mjs — generalized LinkedIn native-scheduling engine for Pietro Studio.
  *
- * Adapted from the proven quote tool (pietro.works/gen/quote/tools/linkedin-native-scheduler.mjs).
+ * Adapted from the retired quote tool (formerly pietro.works/gen/quote/tools/linkedin-native-scheduler.mjs, removed 2026-12-21).
  * Generalized so each post carries its own kind (image or document), media path, caption, and
  * a caption confirmation needle, instead of the hardwired 180-quote model. Reuses the SAME
  * dedicated Chrome profile so the login established once for quotes is shared.

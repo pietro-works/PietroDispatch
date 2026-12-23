@@ -1,0 +1,181 @@
+id	quote	highlight
+001	Good AI doesn't replace human judgment. It improves it by removing everything standing in its way.	human judgment.
+002	Good AI knows where it ends and you begin.	where it ends
+003	Good AI makes the human faster, not redundant.	not redundant.
+004	Good AI surfaces the right context. The human makes the right call.	right call.
+005	Good AI is invisible until you need it, then obvious.	until you need it
+006	Good AI has an off switch the human never hesitates to use.	never hesitates
+007	Good AI reduces the noise so the signal reaches the right person.	right person.
+008	Good AI runs the loop. The human approves the outcome.	human approves
+009	Good AI shows its work. The human checks it.	The human checks it.
+010	Good AI handles the pattern. The human handles the exception.	handles the exception.
+011	The goal was never to replace judgment. It was to stop wasting it on things that don't need it.	stop wasting it
+012	Judgment is the most expensive resource in any operation. AI should protect it, not compete with it.	protect it
+013	The best automation systems make human decisions feel inevitable, not optional.	not optional.
+014	When the human review step disappears, so does accountability.	so does accountability.
+015	Judgment isn't a bottleneck. Everything else is.	Everything else is.
+016	The human in the loop isn't a checkpoint. They're the point.	They're the point.
+017	Fast decisions come from clear context, not from removing the person making them.	clear context
+018	Automation earns trust by making the human review step faster, not by skipping it.	not by skipping it.
+019	The best AI handoff ends with a human who feels informed, not overruled.	not overruled.
+020	Human approval isn't a legacy step. It's the signature on the work.	signature on the work.
+021	A messy process with AI on top is just a faster mess.	faster mess.
+022	Before you automate, map what you're actually doing. Most of it isn't what you think.	Most of it isn't what you think.
+023	The best workflow is the one people use without being asked.	without being asked.
+024	Design the boundary between AI and human first. Build the system second.	boundary between AI and human
+025	Clean output starts with clean input. That's not an AI problem. It's a process problem.	process problem.
+026	The friction you ignore today becomes the failure mode you debug at 2am.	failure mode
+027	If the human has to fight the system to override it, the system was designed wrong.	designed wrong.
+028	Every good process has a clear answer to: who decides, and when.	who decides
+029	A process that nobody can explain shouldn't be automated. It should be fixed first.	fixed first.
+030	The map isn't the territory. But a bad map costs more than no map at all.	costs more than no map
+031	The best internal tools are the ones teams open without being told to.	without being told to.
+032	A tool nobody uses is just technical debt with a UI.	technical debt with a UI.
+033	Internal tools deserve the same design care as the product your customers see.	same design care
+034	The dashboard nobody reads isn't a dashboard. It's a compliance checkbox.	compliance checkbox.
+035	Build the tool for the person who will use it at 4pm on a Friday.	4pm on a Friday.
+036	If you need a training deck to explain the tool, the tool isn't done.	tool isn't done.
+037	Private tools hold the real IP of most organizations. They get the least investment.	the least investment.
+038	The best internal systems make work feel smaller than it is.	feel smaller than it is.
+039	A good internal tool turns a two-hour task into a five-minute one without the person noticing the complexity.	without the person noticing
+040	Internal tools are the product the team actually ships. The public product is just what customers see.	the team actually ships.
+041	Automation isn't about removing humans. It's about returning their time to things that matter.	returning their time
+042	The copy-paste step you automate today buys back a decision the human can make tomorrow.	buys back a decision
+043	Automate the pattern. Keep the exception for the person.	Keep the exception for the person.
+044	The best automation runs so quietly nobody remembers what they did before it.	nobody remembers
+045	Automation without validation is just confidence without evidence.	without evidence.
+046	The ROI of automation isn't just time saved. It's errors that never happened.	errors that never happened.
+047	Repetitive work isn't just slow. It's where judgment goes to die.	where judgment goes to die.
+048	Automate the things that tire people. Keep the things that require them.	Keep the things that require them.
+049	The moment a workflow feels effortless, the automation is working.	feels effortless
+050	Speed without structure is just chaos, delivered faster.	delivered faster.
+051	The systems worth building are the ones where the human always knows where they stand.	always knows where they stand.
+052	Inspectable AI isn't a constraint. It's a feature.	It's a feature.
+053	If you can't explain why the AI decided that, you can't own the outcome.	you can't own the outcome.
+054	Reversibility isn't a nice-to-have. It's the difference between a tool and a trap.	a tool and a trap.
+055	The best AI outputs are the ones that make the human's next step obvious.	next step obvious.
+056	An AI that never surfaces its reasoning is just a black box with good PR.	black box with good PR.
+057	Control isn't the opposite of speed. Controlled systems are the fastest ones.	fastest ones.
+058	The human review layer isn't overhead. It's the warranty on the work.	warranty on the work.
+059	Trust in AI is earned output by output, not declared by the vendor.	earned output by output
+060	You don't need AI to be perfect. You need it to be correctable.	correctable.
+061	Technology should amplify what makes you effective, not replace what makes you irreplaceable.	not replace what makes you irreplaceable.
+062	The best tools make the expert more expert, not the non-expert equal to one.	more expert
+063	AI is most useful where human time is most expensive. Spend it accordingly.	most expensive.
+064	Technology earns its place when the person using it makes better decisions, not just faster ones.	better decisions
+065	The measure of a good tool isn't how smart it is. It's how much clearer it makes the human.	how much clearer
+066	Enhancing a skilled person with AI is not the same as replacing them. The outcomes are different.	outcomes are different.
+067	The goal isn't to think less. The goal is to think about the right things.	the right things.
+068	Tools that learn from the human and tools that replace the human are not the same category.	not the same category.
+069	The best AI workflows feel like having a prepared assistant, not a nervous replacement.	prepared assistant
+070	AI should do the groundwork so the human can do the actual work.	actual work.
+071	Most operational problems are information problems in disguise.	in disguise.
+072	The first question is never: what can AI do here? It's: what is actually happening here?	what is actually happening here?
+073	Operational clarity is a design problem before it's a technology problem.	design problem
+074	The context that takes an hour to gather can be structured into a ten-second read. That's the job.	That's the job.
+075	Good operations aren't invisible. They're legible.	They're legible.
+076	The system that runs itself when you're away is the system worth building.	worth building.
+077	Operations that require heroics aren't systems. They're hopes.	They're hopes.
+078	The best ops teams aren't the ones who work the hardest. They're the ones who built the right loops.	built the right loops.
+079	A decision made without the right context isn't a decision. It's a guess.	It's a guess.
+080	The bottleneck is rarely the people. It's the flow between them.	the flow between them.
+081	Build the thing people will use every day, not the thing they'll demo once.	every day
+082	Complexity that nobody can maintain is just technical debt with a deadline.	technical debt with a deadline.
+083	Readable, replaceable code is worth more than clever code nobody understands.	worth more
+084	Good architecture means the next person who touches this won't curse your name.	won't curse your name.
+085	The smallest system that solves the real problem is the right system.	right system.
+086	Don't automate the workaround. Fix the problem, then automate the solution.	automate the solution.
+087	A well-structured prompt is a design artifact. Treat it like one.	design artifact.
+088	The handoff is where most workflows break. Design the handoff first.	Design the handoff first.
+089	Software that requires a tribal knowledge keeper isn't software. It's a liability.	It's a liability.
+090	Build for the person who inherits this, not just the person who requested it.	who inherits this
+091	Speed is a byproduct of clarity, not a replacement for it.	byproduct of clarity
+092	The fastest path through a workflow is the one with the fewest places for confusion.	fewest places for confusion.
+093	Hours become minutes when the context arrives ready instead of scattered.	arrives ready
+094	Velocity without validation is just confidence with no evidence.	with no evidence.
+095	The review that used to take a day can take three minutes when the structure is right.	when the structure is right.
+096	Fast isn't better than right. But right, designed well, is always fast.	always fast.
+097	The time you spend on structure upfront is the time you save in corrections forever.	save in corrections forever.
+098	Precision at scale needs systems that don't assume humans remember every rule.	don't assume
+099	A workflow that runs at 2x speed with 0.8x accuracy is a net loss. Do the math.	Do the math.
+100	Quality at speed isn't magic. It's architecture.	It's architecture.
+101	People who understand both the tech and the humans design the future.	design the future.
+102	Authority in AI isn't knowing the most models. It's shipping the right systems.	shipping the right systems.
+103	A leader's job isn't approving AI output. It's making approval worth trusting.	making approval worth trusting.
+104	Technical skill gets you to the table. Judgment about what to build keeps you there.	keeps you there.
+105	The best operators know which decisions need a human and which don't.	need a human
+106	The organizations that win with AI defined the boundary before they deployed.	before they deployed.
+107	Leadership isn't using more AI than everyone else. It's using it better.	using it better.
+108	The question is never: is AI capable of this? It's: is this the right place to use it?	right place to use it?
+109	Organizations don't fail at AI because the tech is bad. They skip the process design.	skip the process design.
+110	Whoever designed the workflow owns the outcomes, not the model that ran it.	owns the outcomes
+111	Trust in AI is a design problem, not a belief problem.	design problem
+112	Trustworthy systems are wrong in explainable ways, not mysteriously right.	explainable ways
+113	You trust the system when you understand what it does with the inputs you give it.	inputs you give it.
+114	Accountability doesn't vanish when AI is involved. It has to be designed in.	designed in.
+115	The audit trail isn't bureaucracy. It's proof someone responsible made the call.	someone responsible
+116	A system you can't explain to a skeptic isn't ready for production.	isn't ready for production.
+117	Trust compounds. Every right answer buys credit for the wrong one.	Trust compounds.
+118	The black box that never explains itself is the first one to get blamed.	first one to get blamed.
+119	Transparency in AI systems isn't idealism. It's operational risk management.	operational risk management.
+120	The system that shows its work earns the right to be fast.	earns the right to be fast.
+121	Tools people use daily should feel obvious. If they don't, the design isn't done.	the design isn't done.
+122	Simple systems survive contact with reality. Complex ones generate tickets.	survive contact with reality.
+123	Clarity is a feature. Confusion is a bug.	Confusion is a bug.
+124	The tool that requires a tutorial failed before anyone opened it.	failed before anyone opened it.
+125	Fewer screens, fewer decisions, fewer mistakes. That's the design brief.	That's the design brief.
+126	Most dashboards contain the answers and bury them under the questions.	bury them under the questions.
+127	The system anyone on the team can understand is the one worth maintaining.	worth maintaining.
+128	Elegance in a workflow isn't aesthetic. It's the absence of unnecessary steps.	absence of unnecessary steps.
+129	The cleanest UI is the one where the user never stops to think about the UI.	never stops to think
+130	Simplicity is the output of understanding the problem deeply, not ignoring it.	understanding the problem deeply
+131	AI handles the retrieval. The human handles the meaning.	The human handles the meaning.
+132	The creative work isn't the first draft. It's deciding what the draft is for.	what the draft is for.
+133	AI can give you a thousand options. Judgment narrows it to the right one.	Judgment narrows it to the right one.
+134	The person who knows what to ask gets more from AI than the one running prompts.	knows what to ask
+135	The best prompt engineers don't know the most tricks. They understand the goal.	understand the goal.
+136	AI expands the surface area of what's possible. The human decides what's worth pursuing.	what's worth pursuing.
+137	Generating outputs is easy. Knowing which one solves the actual problem is the skill.	is the skill.
+138	The creative edge isn't in the model. It's in the brief the human wrote.	brief the human wrote.
+139	AI is most creative when the human is most specific.	most specific.
+140	The output is only as good as the problem definition the human started with.	problem definition
+141	Teams that design AI boundaries now won't redraw them in a crisis later.	in a crisis later.
+142	The future of work isn't human versus AI. It's human with AI, or human without.	human with AI
+143	The tools you build in private determine how the public systems get designed.	tools you build in private
+144	Most AI projects don't fail on capability. They fail on process.	They fail on process.
+145	The next decade splits those who used AI from those who shaped how it's used.	shaped how it's used.
+146	Adaptability isn't learning every new tool. It's understanding why tools change.	why tools change.
+147	The winners won't have the best AI. They'll have the best system for human judgment.	best system for human judgment.
+148	AI won't remove decisions. It makes the right ones matter more.	matter more.
+149	The human who designed the system is the intelligence the system is built on.	intelligence the system is built on.
+150	AI's next productivity leap is process design, not a better model.	process design
+151	The system that surfaces errors visibly is better than the one that hides them cleanly.	surfaces errors visibly
+152	Every failure in an AI workflow is a missing validation layer someone didn't design.	missing validation layer
+153	The first version should be correctable, not perfect.	correctable
+154	The system that learns from its mistakes is built by humans who learn from theirs.	humans who learn from theirs.
+155	Errors at scale aren't bad luck. They're a process design question.	process design question.
+156	The edge case that broke your system was in the data all along. Nobody looked.	Nobody looked.
+157	A good system fails loudly. A bad system fails quietly until it's too late.	fails loudly.
+158	The bug in the workflow is almost never where the symptom appears.	almost never where the symptom appears.
+159	Post-mortems on AI failures are always process design lessons in disguise.	in disguise.
+160	The system you can debug at 2am is the system worth running in production.	worth running in production.
+161	The best AI workflows are built with their users, not handed to them after.	not handed to them after.
+162	The tool that fits the team's real workflow took time to understand it.	real workflow
+163	Adoption isn't a training problem. It's a design problem.	design problem.
+164	The operator who feels in control uses the system. The one who feels replaced avoids it.	feels in control
+165	Good systems make everyone on the team look more capable.	look more capable.
+166	Interfaces that respect the user's intelligence beat ones that second-guess it.	respect the user's intelligence
+167	No tool survives first contact with the team that didn't build it. Until it earns their trust.	earns their trust.
+168	Co-designing with the end user isn't extra work. It's the work.	It's the work.
+169	The system people want to use solved a problem they actually had.	actually had.
+170	The technology teams adopt without being forced is the one that changes outcomes.	changes outcomes.
+171	The workflow that scales was designed to be understood, not just executed.	not just executed.
+172	The prompt is a design artifact. The output is raw material. The decision is the product.	The decision is the product.
+173	AI-assisted isn't AI-dependent. Know which one you're building.	Know which one you're building.
+174	A system that makes people feel capable beats one that makes them feel replaced.	feel capable
+175	Good AI asks for confirmation. Great AI makes confirmation feel obvious.	makes confirmation feel obvious.
+176	An hour mapping the workflow saves ten hours debugging why it broke.	saves ten hours
+177	You don't need a better model. You need to know what the model is for.	what the model is for.
+178	The organizations that age well with AI kept humans in the loop before it was required.	before it was required.
+179	Context turns an expensive hallucination into a useful AI output.	useful AI output.
+180	The best AI systems don't shine in demos. They run quietly, every day.	run quietly, every day.

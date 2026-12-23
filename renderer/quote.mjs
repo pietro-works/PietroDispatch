@@ -7,12 +7,14 @@
  * is named pietro-quote-NNN.png so tools/scan-assets.mjs (scanQuotes) picks it up unchanged.
  *
  * Usage:
- *   node renderer/quote.mjs [--out <dir>] [--tsv <quotes.tsv>] [--ids all|1-5,9] [--force] [--batch 30] [--chrome <path>]
+ *   node renderer/quote.mjs [--out <dir>] [--tsv <quotes.tsv>] [--ids all|1-5,9] [--force] [--batch 30] [--chrome <path>] [--theme light|dark]
+ *
+ * --theme dark (default since 2026-12-21) renders quote.dark.html (2027 dark, banner tokens); light renders quote.html (legacy, quotes 001-082).
  *
  * --out defaults to pietro-works-env/assets/linkedin-images-2160, the library Studio scans.
  *
  * quotes.tsv: header row, then `id<TAB>quote<TAB>highlight`. Default tsv is the quote library at
- * ../../pietro.works/gen/quote/quotes.tsv. The page is served from this folder with /quotes.tsv
+ * ../quotes/quotes.tsv (this repo; moved from pietro.works on 2026-12-21). The page is served from this folder with /quotes.tsv
  * mapped to the chosen file, so quote.html itself is unchanged from the quote generator.
  */
 import { createServer } from 'node:http';
@@ -24,7 +26,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const DEFAULT_TSV = resolve(HERE, '../../pietro.works/gen/quote/quotes.tsv');
+const DEFAULT_TSV = resolve(HERE, '../quotes/quotes.tsv');
 // PACS0009 — the library scanQuotes indexes; rendering anywhere else never reaches Studio — AGENTS.md (known sites, not exhaustive)
 const DEFAULT_OUT = resolve(HERE, '../../../assets/linkedin-images-2160');
 const SIDE = 1080;
@@ -33,7 +35,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function parseArgs() {
   const a = process.argv.slice(2);
-  const o = { out: DEFAULT_OUT, tsv: DEFAULT_TSV, ids: 'all', force: false, chrome: null, batch: 30 };
+  const o = { out: DEFAULT_OUT, tsv: DEFAULT_TSV, ids: 'all', force: false, chrome: null, batch: 30, theme: 'dark' };
   for (let i = 0; i < a.length; i += 1) {
     if (a[i] === '--out') o.out = a[++i];
     else if (a[i] === '--tsv') o.tsv = resolve(a[++i]);
@@ -41,8 +43,10 @@ function parseArgs() {
     else if (a[i] === '--force') o.force = true;
     else if (a[i] === '--chrome') o.chrome = a[++i];
     else if (a[i] === '--batch') o.batch = Number(a[++i]);
+    else if (a[i] === '--theme') o.theme = a[++i];
     else throw new Error(`Unknown argument: ${a[i]}`);
   }
+  if (!['light', 'dark'].includes(o.theme)) throw new Error(`--theme must be light or dark, got ${o.theme}`);
   return o;
 }
 
@@ -197,7 +201,7 @@ async function main() {
       const chrome = await launchChrome(bin); let client = null;
       try {
         client = new Cdp(chrome.wsUrl);
-        const page = await createPage(client, `http://127.0.0.1:${port}/quote.html`, all.length);
+        const page = await createPage(client, `http://127.0.0.1:${port}/${o.theme === 'dark' ? 'quote.dark.html' : 'quote.html'}`, all.length);
         for (const q of todo.slice(i, i + o.batch)) {
           const id = q.id.padStart(3, '0');
           // PACS0009 — pietro-quote-NNN.png is the name scanQuotes keys on — AGENTS.md (known sites, not exhaustive)

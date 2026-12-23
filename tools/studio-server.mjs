@@ -49,8 +49,10 @@ const MOUNTS = [
 ];
 
 // single-file aliases: quote.html fetches quotes.tsv beside itself, and the library lives in the quote repo
-const QUOTES_TSV = resolve(ROOT, '..', 'pietro.works', 'gen', 'quote', 'quotes.tsv');
-const ALIASES = { '/renderer/quotes.tsv': QUOTES_TSV };
+const QUOTES_TSV = resolve(ROOT, 'quotes', 'quotes.tsv');
+// renderer/pdf-report/style.css imports the brand tokens from the sibling pietro.works repo
+const TOKENS_CSS = resolve(ROOT, '..', 'pietro.works', 'design', 'pietro-tokens.css');
+const ALIASES = { '/renderer/quotes.tsv': QUOTES_TSV, '/pietro.works/design/pietro-tokens.css': TOKENS_CSS };
 // the static root is the repo, so keep source, data and VCS out of reach; Studio pages only need
 // db/dashboard.json (static fallback) and db/thumbs/ from db/
 const DENY = [/^\/\./, /^\/node_modules\//, /^\/tools\//, /^\/pipeline\//, /^\/work\//, /^\/db\/(?!dashboard\.json$|thumbs\/)/];

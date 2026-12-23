@@ -190,22 +190,24 @@ async function scanTutorials(drive, assets) {
 /**
  * Quotes: not a delivery folder. A flat library of square quote images, one per quotes.tsv row,
  * each with a `## Post NNN` caption in linkedin-posts.md. Every quotes.tsv row is a candidate.
- * The retired legacy scheduler's queue.tsv is kept FROZEN as the record of quotes it already
+ * Quote data lives in this repo's quotes/ folder (moved from pietro.works/gen/quote on 2026-12-21).
+ * The retired legacy scheduler's queue.tsv (quotes/legacy-queue.tsv) is kept FROZEN as the record of quotes it already
  * posted (status scheduled|skipped); those never re-enter. Everything booked since then lives in
  * db/calendar.json, which the dashboard and publish.mjs read as the live guard.
  */
 async function scanQuotes(drive, assets) {
   const env = join(drive, 'pietro-works-env');
-  const qDir = join(env, 'stack/pietro.works/gen/quote');
+  const qDir = resolve(TOOLS_DIR, '..', 'quotes');
   const imgDir = join(env, 'assets/linkedin-images-2160');
-  const queuePath = join(qDir, 'linkedin-schedule/queue.tsv');
+  const queuePath = join(qDir, 'legacy-queue.tsv');
   const postsPath = join(qDir, 'linkedin-posts.md');
   const tsvPath = join(qDir, 'quotes.tsv');
-  if (!await exists(postsPath) || !await exists(tsvPath)) return;
+  if (!await exists(postsPath) || !await exists(tsvPath)) { console.error(`quotes skipped: missing ${!await exists(tsvPath) ? tsvPath : postsPath}`); return; }
   // PACS0009 — the frozen legacy queue.tsv is the only record of quotes posted before Studio; a
   // scheduled|skipped row there must never come back — AGENTS.md (known sites, not exhaustive)
   const legacyPosted = new Set();
-  if (await exists(queuePath)) {
+  if (!await exists(queuePath)) console.error(`quotes: legacy record ${queuePath} missing, pre-Studio posts could re-enter the queue`);
+  else {
     for (const r of (await readText(queuePath)).split('\n').slice(1).map((l) => l.split('\t'))) {
       if (r[0] && (r[5] === 'scheduled' || r[5] === 'skipped')) legacyPosted.add(r[0]);
     }
