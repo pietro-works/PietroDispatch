@@ -1,0 +1,77 @@
+<!doctype html>
+<!-- STARTER · copy this file to work/pdf-<DATE>-<slug>/index.html, then:
+     1. Point <base> at this folder so style.css, pdf.js, assets/ and ../fonts resolve.
+        From work/pdf-<DATE>-<slug>/ it is ../../renderer/pdf-report/
+     2. Set data-doc (footer title), data-theme (dark|light), lang.
+     3. Keep, delete or duplicate the three pages below; pull more page types and
+        components from showcase.html (catalog: COMPONENTS.md, PAGES.md).
+     4. Build: renderer/pdf-report/build.sh work/pdf-<DATE>-<slug>/index.html --preview
+     Your own images: absolute file paths, or paths relative to the <base>. -->
+<html lang="en" data-theme="dark" data-doc="Document title for the footer">
+<head><meta charset="utf-8">
+<base href="./">
+<title>Document title · Pietro.works</title>
+<link rel="stylesheet" href="style.css">
+</head><body>
+
+<!-- 1 · COVER (variants: add class "split" or "type"; "type" drops the .full image) -->
+<section class="page p-cover" style="--img:url(assets/bg/bg-17.jpg);--pos:60% 40%">
+  <div class="full"></div><div class="dots"></div>
+  <header class="top" data-note="Document type · date"></header>
+  <div class="hero">
+    <div class="eyebrow"><span class="dot"></span>Eyebrow</div>
+    <h1>Headline line one<br><span class="accent">the accent phrase</span></h1>
+    <p class="lead">One to three lines: who this is for and what it lets them do.</p>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="num">00</div><span class="label">stat</span></div>
+    <div class="stat"><div class="num">00</div><span class="label">stat</span></div>
+    <div class="stat"><div class="num">00</div><span class="label">stat</span></div>
+  </div>
+  <div class="ctas">
+    <a class="btn p" href="https://pietro.works">pietro.works</a>
+    <a class="btn s" href="https://www.linkedin.com/in/pietro-works">linkedin.com/in/pietro-works</a>
+    <div class="who sm"><div><b>Pietro Impagliazzo</b><span>AI WORKFLOW ARCHITECT</span></div><img src="../pietro-portrait.png" alt=""></div>
+  </div>
+  <footer class="foot"></footer>
+</section>
+
+<!-- 2 · CONTENT PAGE (band image + head + body). Density: .body, .body.roomy, .body.dense.
+       Text-heavy page with no image: add class "no-band" to the section and drop .band -->
+<section class="page">
+  <div class="band" style="--img:url(assets/bg/bg-03.jpg);--pos:50% 45%"></div><div class="amb a"></div><div class="amb b"></div>
+  <header class="top" data-note="Section name"></header>
+  <div class="head"><div class="eyebrow"><span class="dot"></span>Eyebrow</div><h2>Page title with <span class="hl">one highlight</span></h2></div>
+  <div class="body">
+    <div class="card step"><div class="badge">1</div><div><h3>Step title</h3><p>Body copy.</p></div></div>
+    <div class="col2">
+      <div class="callout"><span class="label">Note</span>Context.</div>
+      <div class="callout warn"><span class="label">Pitfall</span>The expensive mistake.</div>
+    </div>
+  </div>
+  <footer class="foot"></footer>
+</section>
+
+<!-- 3 · BACK COVER / CTA -->
+<section class="page p-cta" style="--img:url(assets/bg/bg-04.jpg);--pos:50% 45%">
+  <div class="full"></div><div class="dots"></div>
+  <header class="top" data-note="Back cover"></header>
+  <div class="hero">
+    <div class="eyebrow"><span class="dot"></span>Available for work</div>
+    <h2><span class="accent">Build the tools</span><br>your team needs.</h2>
+    <p class="lead">I design AI workflows that run quietly and well. Send a message or visit the site.</p>
+  </div>
+  <div class="who"><img src="../pietro-portrait.png" alt=""><div><b>Pietro Impagliazzo</b><span>AI Workflow Architect</span></div></div>
+  <div class="qrs">
+    <a class="qr" href="https://pietro.works"><img src="assets/qr/site.svg" alt=""><div><span class="label">Website</span><div class="u">pietro.works</div><p class="d">Projects, tools and how I work.</p></div></a>
+    <a class="qr" href="https://www.linkedin.com/in/pietro-works"><img src="assets/qr/linkedin.svg" alt=""><div><span class="label">LinkedIn</span><div class="u">in/pietro-works</div><p class="d">Message or connect.</p></div></a>
+  </div>
+  <div class="btns">
+    <a class="btn p" href="https://pietro.works">Visit pietro.works</a>
+    <a class="btn s" href="https://www.linkedin.com/in/pietro-works">Connect on LinkedIn</a>
+  </div>
+  <footer class="foot"></footer>
+</section>
+
+<script src="pdf.js"></script>
+</body></html>

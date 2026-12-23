@@ -38,7 +38,8 @@
     margin:clamp(16px,3.6vh,36px) 0 8px;color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.55);}
   .sub{font-family:'DM Mono',monospace;font-size:13px;color:var(--muted);letter-spacing:.04em;margin-bottom:clamp(14px,3.2vh,30px);text-shadow:0 1px 10px rgba(0,0,0,.7);}
   .sub b{color:#bfefff;font-weight:500;}
-  .grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:1fr;gap:clamp(10px,1.8vh,16px);}
+  .grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-rows:1fr;gap:clamp(10px,1.8vh,16px);}
+  .grid>a.card:first-child{grid-column:span 2;}
   a.card{display:flex;flex-direction:column;text-decoration:none;color:var(--ink);position:relative;min-height:0;
     background:rgba(10,17,32,.74);border:1px solid var(--line);border-radius:16px;
     padding:clamp(12px,2.2vh,20px) 22px clamp(10px,1.8vh,16px);backdrop-filter:blur(4px) saturate(1.05);
@@ -137,6 +138,13 @@
       <div class="name">Banner</div>
       <div class="desc">LinkedIn profile cover<br>dark + light, 1584×396</div>
       <div class="chip" id="chip-banner">profile asset · not queued</div>
+    </a>
+    <a class="card" href="/renderer/pdf-report/showcase.html">
+      <span class="num">09</span><span class="arrow">→</span>
+      <div class="glyph"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/></svg></div>
+      <div class="name">Reports</div>
+      <div class="desc">branded PDF documents<br>A4, <span class="hi">dark + light</span></div>
+      <div class="chip" id="chip-reports">template · not queued</div>
     </a>
   </div>
   <footer>

@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-doc="PDF report system · showcase" data-site="pietro.works" data-linkedin="linkedin.com/in/pietro-works">
+<head><meta charset="utf-8">
+<title>PDF report system · Pietro.works</title>
+<link rel="stylesheet" href="style.css">
+</head><body>
+<!-- Every page type and component in the system, each one describing itself.
+     Copy blocks from here into a document; COMPONENTS.md and PAGES.md explain each. -->
+
+<!-- ============ COVER · image (default) ============ -->
+<section class="page p-cover" style="--img:url(assets/bg/bg-17.jpg);--pos:64% 38%">
+  <div class="full"></div><div class="dots"></div>
+  <header class="top" data-note="Cover · image variant"></header>
+  <div class="hero">
+    <div class="eyebrow"><span class="dot"></span>Eyebrow · what this document is</div>
+    <h1>The headline states<br><span class="accent">the one result<br>that matters</span></h1>
+    <p class="lead">The lead sentence says who this is for and what they will be able to do after reading it. Two or three lines, no more.</p>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="num">60 × 3 s</div><span class="label">stat one</span></div>
+    <div class="stat"><div class="num">&lt; 200 zł</div><span class="label">stat two</span></div>
+    <div class="stat"><div class="num">12 pages</div><span class="label">stat three</span></div>
+  </div>
+  <div class="ctas">
+    <a class="btn p" href="https://pietro.works">pietro.works <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
+    <a class="btn s" href="https://www.linkedin.com/in/pietro-works">linkedin.com/in/pietro-works</a>
+    <div class="who sm"><div><b>Pietro Impagliazzo</b><span>AI WORKFLOW ARCHITECT</span></div><img src="../pietro-portrait.png" alt=""></div>
+  </div>
+  <footer class="foot"></footer>
+</section>
+
+<!-- ============ COVER · split ============ -->
+<section class="page p-cover split" style="--img:url(assets/bg/bg-15.jpg);--pos:40% 50%">
+  <div class="full"></div><div class="amb a"></div>
+  <header class="top" data-note="Cover · split variant"></header>
+  <div class="hero">
+    <div class="eyebrow"><span class="dot"></span>Proposal · client name</div>
+    <h1>Split cover for <span class="accent">proposals and case studies</span></h1>
+    <p class="lead">Image on the right 46%, text column on the left. Use when the image carries the subject, a product, a place, a person.</p>
+    <dl class="kv" style="margin-top:34px;max-width:330px">
+      <dt>Prepared for</dt><dd>Client or reader</dd>
+      <dt>Date</dt><dd>2 December 2026</dd>
+      <dt>Version</dt><dd>v1.0 · draft</dd>
+    </dl>
+  </div>
+  <div class="ctas"><a class="btn p" href="https://pietro.works">pietro.works</a></div>
+  <footer class="foot"></footer>
+</section>
+
+<!-- ============ COVER · typographic ============ -->
+<section class="page p-cover type">
+  <div class="dots"></div><div class="amb a" style="top:300px"></div><div class="amb b"></div><div class="amb c"></div>
+  <header class="top" data-note="Cover · typographic variant"></header>
+  <div class="hero" style="top:300px">
+    <div class="eyebrow"><span class="dot"></span>Report · Q4 2026</div>
+    <h1>No image,<br><span class="accent">just the claim.</span></h1>
+    <p class="lead">For audits, memos and internal reports where a photo would decorate rather than inform. Dot matrix and ambient glow carry the depth.</p>
+  </div>
+  <footer class="foot"></footer>
+</section>
+
+<!-- ============ CONTENTS ============ -->
+<section class="page">
+  <div class="band" style="--img:url(assets/bg/bg-03.jpg);--pos:50% 45%"></div><div class="amb a"></div><div class="amb b"></div>
+  <header class="top" data-note="Content page · band"></header>
+  <div class="head"><div class="eyebrow"><span class="dot"></span>Contents</div><h2>Table of contents and <span class="hl">reading guide</span></h2></div>
+  <div class="body roomy">
+    <div class="toc">
+      <a href="#"><span class="i">01</span><span class="t">Executive summary</span><span class="p">p. 05</span></a>
+      <a href="#"><span class="i">02</span><span class="t">Text, type and lists</span><span class="p">p. 07</span></a>
+      <a href="#"><span class="i">03</span><span class="t">Cards, callouts and tiles</span><span class="p">p. 08</span></a>
+      <a href="#"><span class="i">04</span><span class="t">Data: stats, bars, tables</span><span class="p">p. 09</span></a>
+      <a href="#"><span class="i">05</span><span class="t">Process: plan, steps, flow, timeline</span><span class="p">p. 10</span></a>
+      <a href="#"><span class="i">06</span><span class="t">Code</span><span class="p">p. 11</span></a>
+      <a href="#"><span class="i">07</span><span class="t">Dense page, references, back cover</span><span class="p">p. 12</span></a>
+    </div>
+    <div class="callout"><span class="label">.toc</span>Rows are links. Page numbers are typed by hand: pdf.js numbers footers, not this list, so re-check them after layout changes.</div>
+  </div>
+  <footer class="foot"></footer>
+</section>
+
+<!-- ============ EXECUTIVE SUMMARY ============ -->
+<section class="page">
+  <div class="band" style="--img:url(assets/bg/bg-09.jpg);--pos:50% 40%"></div><div class="amb a"></div><div class="amb c"></div>
+  <header class="top" data-note="Executive summary"></header>
+  <div class="head"><div class="eyebrow"><span class="dot"></span>01 · Summary</div><h2>Findings first, <span class="hl">verdict last</span></h2></div>
+  <div class="body">
+    <div class="col3">
+      <div class="stat"><div class="num">42%</div><span class="label">KPI with delta</span><span class="delta">+12 pts vs baseline</span></div>
+      <div class="stat"><div class="num">3.1 s</div><span class="label">latency p95</span><span class="delta down">+0.4 s regression</span></div>
+      <div class="stat"><div class="num">151,50 zł</div><span class="label">total cost</span><span class="delta">within budget</span></div>
+    </div>
+    <div class="findings">
+      <div><p><b>.findings numbers itself.</b> One finding per row, the claim in bold, the evidence after it. Three to six rows; more belongs in the body.</p></div>
+      <div><p><b>Every number carries its baseline.</b> "+12 pts vs baseline" beats "+12". Put the source in the references page.</p></div>
+      <div><p><b>Admit the limit.</b> A finding that names what it could not measure is more believable than one that sounds complete.</p></div>
+    </div>
+    <div class="verdict"><span class="label g">.verdict · the one accent moment</span><p style="margin-top:8px;font:500 16px/1.45 var(--disp);color:var(--ink)">The recommendation in one or two sentences. Gradient border, glow: use it once per document.</p></div>
+  </div>
+  <footer class="foot"></footer>
+</section>
+
+<!-- ============ DIVIDER ============ -->
+<section class="page p-divider" style="--img:url(assets/bg/bg-13.jpg);--pos:50% 40%">
+  <div class="full"></div>
+  <header class="top" data-note="Section divider"></header>
+  <div class="idx"><span class="hl">02</span></div>
+  <div class="hero">
+    <div class="eyebrow"><span class="dot"></span>Section opener</div>
+    <h2>Components, one page each</h2>
+    <p class="lead">A divider opens a long section. Big index, one-line title, a lead that says what the section proves. Skip dividers in documents under ten pages.</p>
+  </div>
+  <footer class="foot"></footer>
+</section>
+
+<!-- ============ TEXT ============ -->
+<section class="page">
+  <div class="band" style="--img:url(assets/bg/bg-15.jpg);--pos:50% 55%"></div><div class="amb a"></div><div class="amb b"></div>
+  <header class="top" data-note="02 · Text"></header>
+  <div class="head"><div class="eyebrow"><span class="dot"></span>Text and type</div><h2>Headings, prose, quotes and <span class="hl">lists</span></h2></div>
+  <div class="body">
+    <h3>h3 · Clash Display 19px, the section heading inside a page</h3>
+    <div class="prose">
+      <p>.prose sets body copy in two columns for report-style pages. DM Sans 12.5px, line height 1.55, ink at 84%. Keep paragraphs short; a column that runs longer than half a page reads like a wall.</p>
+      <p>Inline: <b>bold for the claim</b>, <span class="hl">.hl for the one phrase that matters</span>, <code>code</code> for identifiers and commands, and <span class="lnk">.lnk</span> for a visible URL.</p>
+      <p>Paragraphs never split across columns. If a page has more prose than fits, move to .dense or split the page, never shrink below 11px.</p>
+    </div>
+    <div class="quote">“A pull quote earns its place when the sentence would survive being read alone.”<cite>.quote · source, role, year</cite></div>
+    <div class="col3 start">
+      <div class="card"><span class="label c">ul.arrow</span><ul class="arrow"><li>Default bullet list</li><li>Arrow marker in cyan mono</li><li>Unequal item lengths read more human</li></ul></div>
+      <div class="card"><span class="label g">ol.steps</span><ol class="steps"><li>Numbered procedure</li><li>Zero-padded counters</li><li>Order matters here</li></ol></div>
+      <div class="card"><span class="label p">ul.check</span><ul class="check"><li class="done">Done item (li.done)</li><li class="done">Second done</li><li>Open item</li></ul></div>
+    </div>
+    <div class="inline"><span class="chip">.chip</span><span class="chip">metadata</span><i class="tag">.tag</i><span class="small" style="align-self:center">.small · 10.5px muted, for captions and assumptions</span></div>
+  </div>
+  <footer class="foot"></footer>
+</section>
+
+<!-- ============ CARDS, CALLOUTS, TILES ============ -->
+<section class="page">
+  <div class="band" style="--img:url(assets/bg/bg-11.jpg);--pos:50% 50%"></div><div class="amb a"></div><div class="amb c"></div>
+  <header class="top" data-note="03 · Cards"></header>
+  <div class="head"><div class="eyebrow"><span class="dot"></span>Cards and callouts</div><h2>Containers that <span class="hl">carry one idea</span></h2></div>
+  <div class="body">
+    <div class="col3">
+      <div class="card tight tile"><span class="label">.tile label</span><div class="v">mono value</div></div>
+      <div class="card tight tile"><span class="label">Model</span><div class="v">gemini-omni-1.2-flash</div></div>
+      <div class="card tight tile"><span class="label">Format</span><div class="v">9:16, "3s"</div></div>
+      <div class="card tight tile span2"><span class="label">.tile.span2</span><div class="v"><span class="hl">a highlighted value</span>, with a plain qualifier after it</div></div>
+      <div class="card tight tile"><span class="label">Status</span><div class="v">ready</div></div>
+    </div>
+    <div class="col3 start">
+      <div class="callout"><span class="label">.callout</span>Information, context, a second pitfall. Cyan rail.</div>
+      <div class="callout warn"><span class="label">.callout.warn</span>The single most expensive mistake on the page. Violet rail.</div>
+      <div class="callout ok"><span class="label">.callout.ok</span>Why it matters, what you gain. Green rail.</div>
+    </div>
+    <div class="col2 start">
+      <div class="card"><span class="label">.card</span><p>Default container: surface gradient, tinted hairline, navy shadow. Radius 18.</p></div>
+      <div class="card strong"><span class="label c">.card.strong</span><p>Stronger hairline for the card the eye should land on. One per row at most.</p></div>
+    </div>
+    <div class="card"><span class="label">dl.kv · key-value</span>
+      <dl class="kv"><dt>Owner</dt><dd>Name or team</dd><dt>Scope</dt><dd>What is in, what is out, in one line each</dd><dt>Due</dt><dd>2026-12-15</dd></dl>
+    </div>
+  </div>
+  <footer class="foot"></footer>
+</section>
+
+<!-- ============ DATA ============ -->
+<section class="page">
+  <div class="band" style="--img:url(assets/bg/bg-14.jpg);--pos:50% 50%"></div><div class="amb a"></div><div class="amb b"></div>
+  <header class="top" data-note="04 · Data"></header>
+  <div class="head"><div class="eyebrow"><span class="dot"></span>Data</div><h2>Stats, bars and <span class="hl">tables</span></h2></div>
+  <div class="body">
+    <div class="cols-7-5">
+      <div class="card"><span class="label">.bars · value in --v (0–100)</span>
+        <div class="bars" style="margin-top:6px">
+          <div class="bar" style="--v:92"><span class="k">Detection</span><span class="t"><i></i></span><span class="n">92%</span></div>
+          <div class="bar" style="--v:71"><span class="k">Bone length</span><span class="t"><i></i></span><span class="n">71%</span></div>
+          <div class="bar" style="--v:64"><span class="k">Continuity</span><span class="t"><i></i></span><span class="n">64%</span></div>
+          <div class="bar" style="--v:38"><span class="k">Fidelity</span><span class="t"><i></i></span><span class="n">38%</span></div>
+        </div>
+      </div>
+      <div class="card"><span class="label">.meter</span>
+        <p class="small">Budget used</p><div class="meter" style="--v:76"><i></i></div>
+        <p class="small" style="margin-top:12px">Pairs accepted</p><div class="meter" style="--v:50"><i></i></div>
+        <p class="small" style="margin-top:12px">Pages reviewed</p><div class="meter" style="--v:100"><i></i></div>
+      </div>
+    </div>
+    <div class="tbl">
+      <table>
+        <tr><th>.tbl table</th><th class="r">Calls</th><th class="r">Unit</th><th class="r">Total</th></tr>
+        <tr><td>Pilot, 360p</td><td class="r">30</td><td class="r">0,45 zł</td><td class="r">13,50 zł</td></tr>
+        <tr><td>Base clips, 720p</td><td class="r">60</td><td class="r">1,15 zł</td><td class="r">69,00 zł</td></tr>
+        <tr class="tot"><td>tr.tot · totals row</td><td class="r">90</td><td class="r"></td><td class="r">82,50 zł</td></tr>
+      </table>
+    </div>
+    <div class="tbl">
+      <table>
+        <tr><th>Comparison</th><th>Option A</th><th>Option B</th></tr>
+        <tr><td>Realistic look</td><td><span class="no">no</span> · ideal geometry</td><td><span class="yes">yes</span> · photoreal</td></tr>
+        <tr><td>Guaranteed geometry</td><td><span class="yes">yes</span></td><td><span class="no">no</span> · verify after</td></tr>
+        <tr><td>Cost per item</td><td>render farm hours</td><td>per-second API price</td></tr>
+      </table>
+    </div>
+  </div>
+  <footer class="foot"></footer>
+</section>
+
+<!-- ============ PROCESS ============ -->
+<section class="page">
+  <div class="band" style="--img:url(assets/bg/bg-02.jpg);--pos:50% 50%"></div><div class="amb a"></div><div class="amb c"></div>
+  <header class="top" data-note="05 · Process"></header>
+  <div class="head"><div class="eyebrow"><span class="dot"></span>Process</div><h2>Plan, steps, flow and <span class="hl">timeline</span></h2></div>
+  <div class="body">
+    <div><span class="label" style="display:block;margin-bottom:14px">.plan · 3 to 8 steps, one .hero</span>
+      <div class="plan">
+        <div class="c"><div class="badge">1</div><span>Scope the question</span></div>
+        <div class="c"><div class="badge">2</div><span>Collect references</span></div>
+        <div class="c hero"><div class="badge">3</div><span>The hinge step</span><i class="tag">core</i></div>
+        <div class="c"><div class="badge">4</div><span>Quality gates</span></div>
+        <div class="c"><div class="badge">5</div><span>Report</span></div>
+      </div>
+    </div>
+    <div class="card step"><div class="badge">6</div><div><h3>.step · badge plus content</h3><p>The workhorse for procedures. Badge is a gradient ring; <code>.badge.solid</code> fills it for the hero step.</p></div></div>
+    <div class="flow">
+      <div class="card"><span class="label c">.flow · card</span><p>Input</p></div><div class="arr">→</div>
+      <div class="card"><span class="label g">card</span><p>Transform</p></div><div class="arr">→</div>
+      <div class="card strong"><span class="label p">card</span><p>Output</p></div>
+    </div>
+    <div class="col2 start">
+      <div class="timeline">
+        <div class="t"><span class="when">.timeline · week 1</span><p>Pilot and calibration</p></div>
+        <div class="t now"><span class="when">week 2 · .now</span><p>Production run</p></div>
+        <div class="t"><span class="when">week 3</span><p>Blind review and report</p></div>
+      </div>
+      <div class="pair" style="grid-template-columns:1fr">
+        <div><span class="label g">.pair · A</span><p class="mono" style="margin-top:6px;color:var(--ink)">same person · same room<br>ERROR: none</p></div>
+        <div class="b"><span class="label p">.pair .b · B</span><p class="mono" style="margin-top:6px;color:var(--ink)">same person · same room<br><span class="hl">one variable changed</span></p></div>
+      </div>
+    </div>
+  </div>
+  <footer class="foot"></footer>
+</section>
+
+<!-- ============ CODE ============ -->
+<section class="page">
+  <div class="band" style="--img:url(assets/bg/bg-07.jpg);--pos:50% 50%"></div><div class="amb a"></div><div class="amb b"></div>
+  <header class="top" data-note="06 · Code"></header>
+  <div class="head"><div class="eyebrow"><span class="dot"></span>Code</div><h2>Highlighted blocks, <span class="hl">dark in both themes</span></h2></div>
+  <div class="body" style="gap:12px">
+    <div class="codewrap"><span class="lang">prompt</span>
+<pre data-lang="prompt">[# References]
+&lt;IMAGE_REF_0&gt;: the subject, front view. Keep identity exactly.
+[0-1s]    enters the frame from the left.
+ERROR: none.</pre></div>
+    <div class="col2">
+      <div class="codewrap"><span class="lang">sql</span>
+<pre data-lang="sql">CREATE TABLE clip (
+  clip_id   TEXT PRIMARY KEY,
+  cost_pln  NUMERIC(8,2),  -- per call
+  split     TEXT           -- train / val
+);</pre></div>
+      <div class="codewrap"><span class="lang">python</span>
+<pre data-lang="python">from google import genai
+client = genai.Client()  # key in env
+fmt = {"duration": "3s", "res": 720}</pre></div>
+    </div>
+    <div class="col2">
+      <div class="codewrap"><span class="lang">bash</span>
+<pre data-lang="bash">renderer/pdf-report/build.sh doc.html --preview
+ffmpeg -i in.mp4 -an -crf 28 out.mp4</pre></div>
+      <div class="codewrap"><span class="lang">json</span>
+<pre data-lang="json">{ "theme": "dark", "pages": 14,
+  "overflow": [], "links": true }</pre></div>
+    </div>
+    <p class="small">&lt;pre data-lang="prompt|sql|python|js|json|bash"&gt;. Escape &amp;lt; and &amp;gt; in the source; pdf.js colours tokens at print time. The language pill is a sibling &lt;span class="lang"&gt;.</p>
+  </div>
+  <footer class="foot"></footer>
+</section>
+
+<!-- ============ DENSE (no band) ============ -->
+<section class="page no-band">
+  <div class="amb a"></div><div class="amb b"></div>
+  <header class="top" data-note="07 · Dense page"></header>
+  <div class="head"><div class="eyebrow"><span class="dot"></span>.page.no-band + .body.dense</div><h2>When the content is the <span class="hl">whole page</span></h2></div>
+  <div class="body dense">
+    <p>No image band, compact header, body starts at 186px and runs 11.5px. Use for appendices, long tables and objection lists. Never go below this size; split the page instead.</p>
+    <div class="tbl"><table>
+      <tr><th>Objection</th><th>Answer</th></tr>
+      <tr><td>Labels come from the prompt, not reality.</td><td>The label is a blind expert rating; the prompt is only intent, and agreement with it is reported as a separate metric.</td></tr>
+      <tr><td>The model learns generator artifacts.</td><td>Counterfactual pairs differ in one joint; synthetic and real clips go through identical preprocessing; testing is on real recordings only.</td></tr>
+      <tr><td>Results on synthetic data mean nothing.</td><td>The test set is real recordings only, with consent. Ablation on the same architecture: real only, real plus synthetic, synthetic only.</td></tr>
+      <tr><td>Leakage between splits.</td><td>Split by pair and reference set, never by individual clip.</td></tr>
+      <tr><td>No reproducibility.</td><td>No seed parameter, so the procedure is documented: manifest, prompt hash, model ID, date, archive of every file including rejects.</td></tr>
+      <tr><td>Anatomically implausible bodies.</td><td>Five automatic gates, manual review and a report of rejection rates by cause.</td></tr>
+      <tr><td>Ethics and law.</td><td>Written consent, a watermark in every clip, explicit disclosure of synthetic data, compliance with the provider's usage policy.</td></tr>
+      <tr><td>Why not a 3D render?</td><td>A render gives perfect geometry at the cost of appearance. Generative video inverts the trade-off: realistic appearance without guaranteed geometry, which is verified after the fact.</td></tr>
+    </table></div>
+    <div class="col2"><div class="callout"><span class="label">Dense callout</span>Padding and type tighten with the page. Same component, no new class.</div><div class="callout ok"><span class="label">Rule</span>11.5px is the floor for body text in print.</div></div>
+  </div>
+  <footer class="foot"></footer>
+</section>
+
+<!-- ============ REFERENCES ============ -->
+<section class="page">
+  <div class="band" style="--img:url(assets/bg/bg-12.jpg);--pos:50% 50%"></div><div class="amb a"></div><div class="amb c"></div>
+  <header class="top" data-note="Appendix"></header>
+  <div class="head"><div class="eyebrow"><span class="dot"></span>Appendix</div><h2>References, sources and <span class="hl">glossary</span></h2></div>
+  <div class="body roomy">
+    <div class="col2 start">
+      <div class="card"><span class="label c">Literature</span>
+        <ul class="arrow" style="margin-top:4px;gap:10px;font-size:11.5px">
+          <li>Author A. et al., <b>Title of the paper</b>, Venue Year.</li>
+          <li>Author B. et al., <b>Second title, bold</b>, Journal, Year.</li>
+          <li>Keep the citation style the source used; do not normalise it.</li>
+        </ul>
+      </div>
+      <div class="card"><span class="label p">Sources (live links)</span>
+        <ul class="arrow" style="margin-top:4px;gap:10px;font-size:11.5px">
+          <li>Primary announcement: <a class="lnk" href="https://pietro.works">pietro.works</a></li>
+          <li>Documentation: <a class="lnk" href="https://pietro.works">domain.tld/path</a></li>
+          <li>Every external link is an &lt;a href&gt;; build.sh counts them in the preview line.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="card"><span class="label g">Glossary · dl.kv</span>
+      <dl class="kv" style="margin-top:4px"><dt>Pair</dt><dd>Two clips identical except for one controlled variable.</dd><dt>Gate</dt><dd>An automatic check a clip must pass before review.</dd><dt>Holdout</dt><dd>Data the model never sees during development.</dd></dl>
+    </div>
+  </div>
+  <footer class="foot"></footer>
+</section>
+
+<!-- ============ CTA / BACK COVER ============ -->
+<section class="page p-cta" style="--img:url(assets/bg/bg-04.jpg);--pos:50% 45%">
+  <div class="full"></div><div class="dots"></div>
+  <header class="top" data-note="Back cover"></header>
+  <div class="hero">
+    <div class="eyebrow"><span class="dot"></span>Available for work</div>
+    <h2><span class="accent">Build the tools</span><br>your team needs.</h2>
+    <p class="lead">I design AI workflows that run quietly and well. Send a message or visit the site.</p>
+  </div>
+  <div class="who"><img src="../pietro-portrait.png" alt=""><div><b>Pietro Impagliazzo</b><span>AI Workflow Architect</span></div></div>
+  <div class="qrs">
+    <a class="qr" href="https://pietro.works"><img src="assets/qr/site.svg" alt=""><div><span class="label">Website</span><div class="u">pietro.works</div><p class="d">Projects, tools and how I work.</p></div></a>
+    <a class="qr" href="https://www.linkedin.com/in/pietro-works"><img src="assets/qr/linkedin.svg" alt=""><div><span class="label">LinkedIn</span><div class="u">in/pietro-works</div><p class="d">Message or connect.</p></div></a>
+  </div>
+  <div class="btns">
+    <a class="btn p" href="https://pietro.works">Visit pietro.works <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
+    <a class="btn s" href="https://www.linkedin.com/in/pietro-works">Connect on LinkedIn</a>
+  </div>
+  <footer class="foot"></footer>
+</section>
+
+<script src="pdf.js"></script>
+</body></html>
