@@ -2,7 +2,7 @@
 
 Read this FIRST, before choosing a format or structuring any post. It lists every lever each renderer exposes, so a post is designed from the full toolbox instead of the habitual subset. Specs below are what the headless drivers accept; the editors can do more in places and those gaps are flagged.
 
-Sources: audited against the code on 2026-10-28; quote and LinkedIn banner added and Studio re-audited 2026-11-12. Line refs are in renderer/ (`news.*`, `article.*`, `slides.*`, `fluxogram.*`, `tutorial.*`, `quote.*`, `linkedin-banner.{dark,light}.html`).
+Sources: audited against the code on 2026-10-28; quote and LinkedIn banner added and Studio re-audited 2026-11-12; 2027 dark quote theme added 2026-12-21. Line refs are in renderer/ (`news.*`, `article.*`, `slides.*`, `fluxogram.*`, `tutorial.*`, `quote.*`, `linkedin-banner.{dark,light}.html`).
 
 PACS0010 ties this file to the renderers: a new lever, field or format in any renderer means an edit here in the same change.
 
@@ -17,6 +17,7 @@ PACS0010 ties this file to the renderers: a new lever, field or format in any re
 | A deep argument | article cover (1920x1080) + article text | cover only; text is written separately |
 | A standalone line | quote card | one `quotes.tsv` row, 2160 square, headless via `quote.mjs` |
 | Not a post: the LinkedIn profile cover | banner | see §7, browser export only |
+| Not a post: a guide, report, proposal, audit, case study or a rebranded PDF | PDF report | see §8, A4 or Letter, multi-page, template not a generator |
 
 Combine, do not default: the same idea can run as a fluxogram one week and a tutorial the next. Prefer the lever that makes the idea visible (a contrast is slides C, a sequence with a hinge is a fluxogram, a procedure with screenshots is a tutorial).
 
@@ -26,7 +27,7 @@ Combine, do not default: the same idea can run as a fluxogram one week and a tut
 
 Output `post-<id>.png` 2160x2160. Command: `node renderer/news.mjs --cards cards.json --root <dir> --out <dir> [--check-fit] [--month M] [--year Y]`.
 
-Spec per card: `id`, `category` (free text, default NEWS, uppercased into the pill; any short label works), `headline`, `highlight` (exact case-sensitive substring, FIRST occurrence only, silent no-op if missing), `summary` (plain text), `bg` (path under --root), `headlineSize` (cap in px, 48 to 96, auto-shrink still applies below it).
+Spec per card: `id`, `category` (free text, default NEWS, uppercased into the pill; any short label works), `headline`, `highlight` (exact case-sensitive substring, FIRST occurrence only, silent no-op if missing), `summary` (plain text), `bg` (path under --root), `headlineSize` (cap in px, 48 to 96, auto-shrink still applies below it), `keepHighlight` (true keeps the accent phrase on one line; default off. A non-breaking space does not work here, the orphan guard strips it. A phrase too wide for the column is a hard fit fail: lower `headlineSize`).
 
 Hard fit gates: headline at most 2 lines; summary EXACTLY 2 lines with the second line 75 to 99 percent full; no lone word on any line. Headline under 56px is a warning. Summary has no size lever, tune by word count.
 
@@ -46,7 +47,7 @@ Gaps: no `--month` or `--year` pin, so re-rendering restamps to today. `--cat` c
 
 ## 3. Quote card
 
-Output `pietro-quote-NNN.png` 2160 square, light theme. Command: `node renderer/quote.mjs [--out <dir>] [--tsv <quotes.tsv>] [--ids all|1-5,9] [--force] [--batch 30] [--chrome <path>]`. Input is a row in `quotes.tsv` (`id`, `quote`, `highlight`); the default tsv is the quote library at `../pietro.works/gen/quote/quotes.tsv`. The template is `renderer/quote.html`, served by the driver with `/quotes.tsv` mapped to the chosen file. Existing valid PNGs are skipped unless `--force`. `--out` defaults to `pietro-works-env/assets/linkedin-images-2160/`, the library `tools/scan-assets.mjs` indexes for Studio. A quote enters the Studio queue when three things exist: its row in `quotes.tsv`, its image in the library, and a `## Post NNN` caption (the LinkedIn post text) in `../pietro.works/gen/quote/linkedin-posts.md`. Studio's refresh log names whichever is missing. No row cap. Quotes the retired legacy scheduler already posted (frozen `queue.tsv`, status scheduled or skipped) never come back (PACS0009). In Studio, the hub's Quote card opens `quote.html` with the live library (studio-server aliases `/renderer/quotes.tsv`).
+Output `pietro-quote-NNN.png` 2160 square, dark theme by default since 2026-12-21 (quotes 001-082 shipped light). Command: `node renderer/quote.mjs [--out <dir>] [--tsv <quotes.tsv>] [--ids all|1-5,9] [--force] [--batch 30] [--chrome <path>] [--theme dark|light]`. `--theme dark` renders `renderer/quote.dark.html`, the 2027 dark card: the same layout and editor as `quote.html` with the dark tokens of `linkedin-banner.dark.html`, a five-stop accent gradient, a cyan-to-violet opening mark, a gradient hairline over the author row and a backlight halo behind the round portrait (no ring). Both themes write the same file names. Dark wrap rules: `text-wrap:balance` on the quote, and a short highlight that must not split carries non-breaking spaces in the tsv (both the quote and the highlight column). Input is a row in `quotes.tsv` (`id`, `quote`, `highlight`); the default tsv is the quote library at `quotes/quotes.tsv` in this repo (moved from pietro.works on 2026-12-21; the website repo no longer holds generators). The template is `renderer/quote.html`, served by the driver with `/quotes.tsv` mapped to the chosen file. Existing valid PNGs are skipped unless `--force`. `--out` defaults to `pietro-works-env/assets/linkedin-images-2160/`, the library `tools/scan-assets.mjs` indexes for Studio. A quote enters the Studio queue when three things exist: its row in `quotes.tsv`, its image in the library, and a `## Post NNN` caption (the LinkedIn post text) in `quotes/linkedin-posts.md`. Studio's refresh log names whichever is missing. No row cap. Quotes the retired legacy scheduler already posted (frozen `quotes/legacy-queue.tsv`, status scheduled or skipped) never come back (PACS0009). In Studio, the hub's Quote card opens `quote.html` with the live library (studio-server aliases `/renderer/quotes.tsv`).
 
 This replaces the old `tools/export-quote-images.mjs` in the quote repo, which refused to run on a hash pin and capped at 180 rows. A 2160 render of quote 001 differs from the delivered library image by about 1.6% mean pixel difference (text antialiasing and dot-matrix only). No ad hoc quote spec exists; add a row to the tsv. Editor can change eyebrow, name, role, overlays; the driver cannot.
 
@@ -116,6 +117,14 @@ Delivery: folder `<DATE>-<slug>` with `tutorial.png`, `caption.txt`, `meta.json`
 Output 1584x396 cover, plus a 2x at 3168x792. Hand-exported, no CLI: open `renderer/linkedin-banner.dark.html` or `renderer/linkedin-banner.light.html` in a browser and use the Download 1x / 2x buttons (4x supersample, unsharp mask). The page also has a profile-photo and mobile-crop guide toggle that is stripped from the export.
 
 Dark is the source of truth, built on the site's dark tokens (`#060a12`, cyan `#39e8ff`, green `#00ff99`, purple `#a855f7`) with the accent glow held at 60% of the first dark pass. Light is the original design, kept in step with it: same geometry, only colours differ. The mono subline is sized so its last word ends flush with the right edge of "existed" on the line above (19.45px). Headline is Clash Display 600 (the original PNG was DM Sans 700 only because Clash failed to load when it was made). The dot-matrix images beside the HTML must stay in `renderer/` or the texture silently disappears. Reference exports live in `docs/assets/linkedin-banner/`.
+
+## 8. PDF report (template, not a generator)
+
+Output a multi-page PDF, A4 portrait by default (US Letter with `--format letter`), dark or light. Hand-written HTML on `renderer/pdf-report/style.css`, printed by headless Chrome: `renderer/pdf-report/build.sh <doc.html> [--out f.pdf] [--theme dark|light] [--format a4|letter] [--preview]`. The build prints an overflow report and exits 3 when a page overflows; `--preview` writes page PNGs, a contact sheet and the link count. Start from `renderer/pdf-report/template.html` in `work/pdf-<DATE>-<slug>/` with `<base href="../../renderer/pdf-report/">`.
+
+Page types: cover (image, `split`, `type`), content page with an image band, `no-band` dense page, section divider, back cover with portrait, QR cards and buttons to pietro.works and the LinkedIn profile. Density: `.roomy`, default, `.dense` (11.5px floor). Components: eyebrow, `.hl` and `.accent` text, lead, prose columns, pull quote, cards, callouts (info, warn, ok), spec tiles, key-value, verdict, KPI stats with deltas, bar chart, meter, tables with totals and yes/no comparison, plan strip with a hero step, step cards, flow, timeline, pair, numbered findings, three list styles, contents, code blocks (prompt, sql, python, js, json, bash), buttons, person block. `pdf.js` fills the header and footer, numbers pages and colours code at print time.
+
+Levers and limits: colours come only from `pietro.works/design/pietro-tokens.css` (sibling repo). Twelve curated backgrounds in `renderer/pdf-report/assets/bg/`, catalogued in its `BACKGROUNDS.md`. Gradient text must keep its CSS filter or the PDF shows a hairline box around it. No landscape. Not part of the Studio queue: posting a PDF as a LinkedIn document would be a new delivery type (PACS0001). Full docs: `renderer/pdf-report/README.md`, `PAGES.md` (geometry, recipes per use case), `COMPONENTS.md`, `WRITING.md`, `CHECKLIST.md`; the visual catalog is `showcase.html`.
 
 ## What is exposed where
 

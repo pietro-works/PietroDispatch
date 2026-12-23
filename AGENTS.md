@@ -70,6 +70,8 @@ PACS0005:
     - "tools/scan-assets.mjs"
     - "tools/dashboard-data.mjs"
     - "tools/publish.mjs"
+    - "pipeline/social/records.mjs"
+    - "pipeline/social/run.mjs"
   fails_silently: "a concurrent reader loads a truncated plan.json or assets.json and sees a partial or invalid queue"
   justification: "plan.json and assets.json are read by Studio, dashboard-data and publish while another process rewrites them, and a plain writeFile leaves a window where the file on disk is incomplete"
   kind: "determinism"
@@ -91,10 +93,11 @@ PACS0007:
     - "tools/studio-server.mjs"
     - "tools/slot-engine.mjs"
     - "tools/dashboard-data.mjs"
+    - "pipeline/social/run.mjs"
   fails_silently: "a CLI publish and a Studio apply-plan interleave calendar writes, losing bookings or double-scheduling the same asset on LinkedIn"
   justification: "two independent entrypoints write db/calendar.json and the LinkedIn side effect happens before the write, so an interleaved run can post the same asset twice with nothing reporting an error"
   kind: "convention"
-  notes: "The schedule loop holds an exclusive calendar.json.lock and re-reads the calendar before each post, skipping any asset another run already scheduled. tools/publish.mjs and tools/linkedin-core.mjs are tracked since 2026-11-12 (scanned clean of secrets; the LinkedIn session lives in a Chrome profile under the home folder and db/ is gitignored, keep it that way). Since 2026-11-12 apply, apply-plan and unschedule each hold the lock across read -> book -> LinkedIn -> write (dry-run reads without it), and scheduleBookings flips any booking that never reached scheduleOne to failed in a finally block, so a dead run cannot leave pending rows that block the asset and slot forever. Tested with a stubbed linkedin-core (happy path, login fail, Chrome fail, mid-run throw, concurrent apply-plan, concurrent unschedule)."
+  notes: "The schedule loop holds an exclusive calendar.json.lock and re-reads the calendar before each post, skipping any asset another run already scheduled. tools/publish.mjs and tools/linkedin-core.mjs are tracked since 2026-11-12 (scanned clean of secrets; the LinkedIn session lives in a Chrome profile under the home folder and db/ is gitignored, keep it that way). Since 2026-11-12 apply, apply-plan and unschedule each hold the lock across read -> book -> LinkedIn -> write (dry-run reads without it), and scheduleBookings flips any booking that never reached scheduleOne to failed in a finally block, so a dead run cannot leave pending rows that block the asset and slot forever. Tested with a stubbed linkedin-core (happy path, login fail, Chrome fail, mid-run throw, concurrent apply-plan, concurrent unschedule). Since 2026-12-23 pipeline/social/run.mjs books only by spawning publish.mjs apply-plan --browser playwright, never by writing the calendar; its plan row carries caption_override and source_run, so for those bookings the calendar row, not assets.json, holds the posted caption, and re-applying the asset without the run falls back to the original caption."
 
 PACS0008:
   anchor: "renderer/news.mjs:suppressEditorChrome"
@@ -110,19 +113,17 @@ PACS0008:
 PACS0009:
   anchor: "tools/scan-assets.mjs:scanQuotes"
   sync_with:              # KNOWN sites, not exhaustive — grep for more before you finish
-    - "../pietro.works/gen/quote/linkedin-schedule/queue.tsv"
-    - "../pietro.works/gen/quote/linkedin-posts.md"
-    - "../pietro.works/gen/quote/quotes.tsv"
+    - "quotes/legacy-queue.tsv"
+    - "quotes/linkedin-posts.md"
+    - "quotes/quotes.tsv"
     - "tools/publish.mjs"
     - "db/slots.json"
     - "renderer/quote.mjs"
     - "tools/studio-server.mjs"
-    - "../pietro.works/gen/quote/tools/linkedin-native-scheduler.mjs"
-    - "../pietro.works/quotes/tools/linkedin-native-scheduler.mjs"
   fails_silently: "a quote posted by the retired legacy scheduler re-enters the schedulable queue and is posted twice, or a quote silently drops out of assets.json because its caption heading no longer parses or its image is in another folder"
-  justification: "scanQuotes takes pre-Studio posted-state from the frozen legacy queue.tsv (status scheduled|skipped) and captions from linkedin-posts.md '## Post NNN' headings, two files no running tool writes any more, with no check that either still means what the scanner assumes"
+  justification: "scanQuotes takes pre-Studio posted-state from the frozen legacy queue.tsv (status scheduled|skipped) and captions from linkedin-posts.md '## Post NNN' headings, two files no running tool writes any more (both in this repo's quotes/ folder since 2026-12-21), with no check that either still means what the scanner assumes"
   kind: "message-contract"
-  notes: "Since 2026-11-12 scanQuotes walks every quotes.tsv row; a row becomes an asset when its image pietro-quote-NNN.png is in assets/linkedin-images-2160 (quote.mjs DEFAULT_OUT) and linkedin-posts.md has its ## Post NNN caption; missing either is logged with the fix. The legacy queue.tsv is FROZEN as the record of quotes posted before Studio (scheduled|skipped never return). The legacy scheduler and exporter (both copies, gen/quote and quotes/) are retired with a hard exit 2 at import time; all quote bookings go through Studio into db/calendar.json, and publish.mjs' live-booking check guards double posts. studio-server aliases /renderer/quotes.tsv to the same quotes.tsv. Quotes are a flat library, not a delivery folder, so they sit outside PACS0001. slots.json has no managed quote pool by design (even-quote is managed:false); schedule via apply-plan."
+  notes: "Since 2026-11-12 scanQuotes walks every quotes.tsv row; a row becomes an asset when its image pietro-quote-NNN.png is in assets/linkedin-images-2160 (quote.mjs DEFAULT_OUT) and linkedin-posts.md has its ## Post NNN caption; missing either is logged with the fix. The legacy queue.tsv is FROZEN as the record of quotes posted before Studio (scheduled|skipped never return). The legacy scheduler and exporter (both copies, gen/quote and quotes/) are retired with a hard exit 2 at import time; all quote bookings go through Studio into db/calendar.json, and publish.mjs' live-booking check guards double posts. studio-server aliases /renderer/quotes.tsv to the same quotes.tsv. 2026-12-21: quote data moved from pietro.works/gen/quote into quotes/ (the website repo keeps no generators); legacy-queue.tsv is the old linkedin-schedule/queue.tsv; scanQuotes now logs instead of silently returning when the tsv, captions or legacy record is missing. The legacy scheduler copies were deleted with the website folders. Quotes are a flat library, not a delivery folder, so they sit outside PACS0001. slots.json has no managed quote pool by design (even-quote is managed:false); schedule via apply-plan."
 
 PACS0010:
   anchor: "renderer/tutorial.mjs:inject"
@@ -134,15 +135,20 @@ PACS0010:
     - "renderer/fluxogram.mjs"
     - "renderer/quote.mjs"
     - "renderer/quote.html"
+    - "renderer/quote.dark.html"
     - "renderer/linkedin-banner.dark.html"
     - "renderer/linkedin-banner.light.html"
     - "tools/studio-server.mjs"
     - ".claude/skills/tutorial/SKILL.md"
     - "../pietro-enterprise/skills/pipeline/SKILL.md"
+    - "renderer/pdf-report/style.css"
+    - "renderer/pdf-report/COMPONENTS.md"
+    - "renderer/pdf-report/PAGES.md"
+    - ".claude/skills/pdf-report/SKILL.md"
   fails_silently: "a renderer gains or loses a spec field, glyph, connector or fit rule and the capability map keeps describing the old toolbox, so every future post is designed from a stale or incomplete list and the new lever is never used"
   justification: "the map is prose read by the model at the start of each pipeline, no renderer or test reads it, so nothing fails when a renderer and the map drift apart"
   kind: "convention"
-  notes: "prompts/GENERATORS.md is Step 0 of the dispatch, slides, fluxogram, article and tutorial skills. Any change to a driver's spec (renderer/*.mjs), a template's lever (renderer/*.html: glyph map G, connector types, fit gates), or a Studio RENDER_KINDS entry updates GENERATORS.md in the same change. tutorial.mjs hConn, vConn and tf were added 2026-10-28 with the default render verified byte-identical (md5 before and after)."
+  notes: "prompts/GENERATORS.md is Step 0 of the dispatch, slides, fluxogram, article and tutorial skills. Any change to a driver's spec (renderer/*.mjs), a template's lever (renderer/*.html: glyph map G, connector types, fit gates), or a Studio RENDER_KINDS entry updates GENERATORS.md in the same change. tutorial.mjs hConn, vConn and tf were added 2026-10-28 with the default render verified byte-identical (md5 before and after). Since 2026-12-02 the PDF report system (renderer/pdf-report/) is §8: a new page type or component in its style.css updates COMPONENTS.md or PAGES.md, renders in showcase.html, and updates GENERATORS.md §8 in the same change."
 ```
 
 Numbering: `0001` to `0099` are code-enforced invariants and carry a `PACS####` tag at the anchor; `0100`+ are process rules that live in prose with no anchor. Append-only: never reuse or renumber, and retire a dead entry with `retired: true` rather than deleting it. Run `pacs check` to verify registry health.
