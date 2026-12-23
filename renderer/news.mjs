@@ -56,6 +56,7 @@ function fitVerdict(m) {
   let hard = false;
   if (m.headlineLines > 2) { notes.push(`headline ${m.headlineLines} lines (max 2)`); hard = true; }
   else if (m.headlineSize != null && m.headlineSize < 56) { notes.push(`headline ${m.headlineSize}px, copy runs long`); }
+  if (m.headlineOverflow > 1) { notes.push(`headline overflows its column by ${m.headlineOverflow}px (keepHighlight phrase too wide, set headlineSize)`); hard = true; }
   if (m.summaryLines !== 2) { notes.push(`summary ${m.summaryLines} lines (need exactly 2)`); hard = true; }
   else if (m.summaryFill < 75) { notes.push(`summary 2nd line ${m.summaryFill}% full (need 75-99)`); hard = true; }
   if (m.stray && m.stray.length) { notes.push(`stray word on ${m.stray.join(', ')}`); hard = true; }
@@ -69,11 +70,11 @@ function escapeHtml(s) {
 }
 
 // mirror news.html render(): escape headline, wrap the exact highlight substring
-function headlineHtml(headline, highlight) {
+function headlineHtml(headline, highlight, keepTogether = false) {
   let html = escapeHtml(headline);
   if (highlight) {
     const esc = escapeHtml(highlight);
-    html = html.replace(esc, `<span class="hl">${esc}</span>`);
+    html = html.replace(esc, `<span class="hl"${keepTogether ? ' style="white-space:nowrap"' : ''}>${esc}</span>`);
   }
   return html;
 }
@@ -215,7 +216,7 @@ async function newPage(cdp, url, opts = {}) {
 }
 
 async function renderCard(page, card, dataUrl) {
-  const hlHtml = headlineHtml(card.headline, card.highlight);
+  const hlHtml = headlineHtml(card.headline, card.highlight, card.keepHighlight === true);
   const setExpr = `(() => {
     const cat = ${JSON.stringify(card.category || 'NEWS')};
     document.getElementById('catLabel').textContent = cat;
@@ -241,7 +242,8 @@ async function renderCard(page, card, dataUrl) {
     awaitPromise: true,
   });
   const measured = await page('Runtime.evaluate', {
-    expression: `(typeof measureFit === 'function') ? measureFit() : null`,
+    // headlineOverflow: a nowrap highlight can run past the column without adding a line
+    expression: `(() => { if (typeof measureFit !== 'function') return null; const h = document.getElementById('headline'); return { ...measureFit(), headlineOverflow: h.scrollWidth - h.clientWidth }; })()`,
     returnByValue: true,
   });
   return measured.result.value;
