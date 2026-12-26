@@ -10,9 +10,10 @@ Agent-facing index for this repo. Product docs live in `MASTERPLAN.md`; per-modu
 
 ```yaml
 PACS0001:
-  anchor: "pipeline/archive-to-dispatch-posts.mjs:detectType"
+  anchor: "pipeline/post-types.mjs:POST_TYPES"
   sync_with:              # KNOWN sites, not exhaustive — grep for more before you finish
     - "tools/scan-assets.mjs"
+    - "pipeline/archive-to-dispatch-posts.mjs"
     - "../pietro-enterprise/registry/contracts/validate-contract.mjs"
     - "../pietro-enterprise/registry/modules.json"
     - "../pietro-enterprise/registry/contracts/news.contract.md"
@@ -21,9 +22,9 @@ PACS0001:
     - "../pietro-enterprise/registry/contracts/fluxogram.contract.md"
     - "../pietro-enterprise/registry/contracts/tutorial.contract.md"
   fails_silently: "Studio's scanner skips the delivery, or the validator classifies it as the wrong type and fails it against another type's contract; the asset never enters the queue and nothing errors"
-  justification: "five independent sites key off the same delivery type and none is derived from the others, so a type wired into four of them looks finished while its assets silently never reach the queue"
+  justification: "this repo reads its types from one file, but the enterprise repo's validator and contracts state the same rules separately, so a type wired into one side looks finished while its assets silently never reach the queue"
   kind: "registry"
-  notes: "slides, article, fluxogram and tutorial folders all share the <DATE>-<slug> name and are told apart only by contents (slides.pdf, banner-1.png, fluxogram.png, tutorial.png). Any new type on that name shape must extend the content sniff in BOTH validate-contract.mjs and detectType. Tutorial fully wired 2026-07-21. Since 2026-11-12 detectType uses the validator's four markers in the same precedence and REFUSES a folder with more than one marker or none (pass --type), instead of guessing; the old post-NN.png -> tutorial fallback archived marker-less slides decks as tutorials."
+  notes: "slides, article, fluxogram and tutorial folders all share the <DATE>-<slug> name and are told apart only by contents (slides.pdf, banner-1.png, fluxogram.png, tutorial.png). Any new type on that name shape must extend the content sniff in BOTH validate-contract.mjs and POST_TYPES. Tutorial fully wired 2026-07-21. Since 2026-11-12 detectType uses the validator's four markers in the same precedence and REFUSES a folder with more than one marker or none (pass --type), instead of guessing; the old post-NN.png -> tutorial fallback archived marker-less slides decks as tutorials. Since 2026-12-26 the scanner, archiver, number backfill and deliver.mjs all read pipeline/post-types.mjs (folder, marker, archive names, staging layout); a new type is one row there, one TO_ASSETS function in scan-assets.mjs, and the enterprise files listed above. Quotes are not a delivery type."
 
 PACS0002:
   anchor: "renderer/fluxogram.html:HEADLESS"
@@ -41,13 +42,16 @@ PACS0003:
     - ".claude/skills/slides/SKILL.md"
     - ".claude/skills/dispatch/SKILL.md"
   fails_silently: "a second same-day run overwrites the first run's raw backgrounds in shared staging, or two archivers claim the same NNN and one silently overwrites the other's archived post"
-  justification: "staging paths live in prose inside the skills while index numbers are minted by two independent scripts, so nothing mechanically forces a new module or a second minting authority to respect either rule"
+  justification: "staging paths live in prose inside the skills, so nothing mechanically forces a new module, or a new script that mints numbers, to respect either rule"
   kind: "convention"
-  notes: "Two halves. (1) Staging must be unique per deliverable, work/<module>-<DATE>-<slug>/, never date-only; positional bg-<id>.png filenames collide otherwise. This is how slides deck 007 lost its backgrounds on 2026-07-16. (2) dispatch-posts numbers must be claimed through claimIndex (O_EXCL .lock), never a private scan-max; studio-server's renderKind is the second authority."
+  notes: "Two halves. (1) Staging must be unique per deliverable, work/<module>-<DATE>-<slug>/, never date-only; positional bg-<id>.png filenames collide otherwise. This is how slides deck 007 lost its backgrounds on 2026-07-16. (2) dispatch-posts numbers must be claimed through claimIndex (O_EXCL .lock), never a private scan-max. Since 2026-12-26 archiveOne is the only caller: Studio's renderKind stages into work/<kind>-<DATE>-<slug>/ and mints no number. The lock is released only after every file is copied, so a run that dies keeps its number reserved and the next run on that folder finishes it. A slug that was staged or delivered before keeps its dated folder in Studio, and a news staging folder records where each candidate went (delivered.json), so a fix never becomes a second post."
 
 PACS0004:
   anchor: "pipeline/generate-images.mjs:writeBg"
   sync_with:              # KNOWN sites, not exhaustive — grep for more before you finish
+    - "pipeline/post-types.mjs"
+    - "pipeline/deliver.mjs"
+    - "tools/studio-server.mjs"
     - "pipeline/archive-to-dispatch-posts.mjs"
     - "../pietro-enterprise/registry/contracts/validate-contract.mjs"
     - "../pietro-enterprise/registry/contracts/slides.contract.md"
@@ -61,7 +65,7 @@ PACS0004:
   fails_silently: "a deck's raw backgrounds exist only in staging, so reusing or wiping that folder loses them for good and the deck can never be re-rendered; discovered only when someone tries"
   justification: "GPT Image 2 cannot reproduce a background identically, so a background that reaches only staging is a single-copy artifact whose absence no check ever reports"
   kind: "convention"
-  notes: "A raw generative source (bg-*.png, or a fluxogram/tutorial render spec) must be delivered into the queue folder AND archived into dispatch-posts. writeBg additionally snapshots an existing bg to bg-<id>.old-<stamp>.png before rewrite; --force overwrites in place."
+  notes: "A raw generative source (bg-*.png, or a fluxogram/tutorial render spec) must be delivered into the queue folder AND archived into dispatch-posts. writeBg additionally snapshots an existing bg to bg-<id>.old-<stamp>.png before rewrite; --force overwrites in place. deliver.mjs and Studio's renders keep a replaced background the same way (putFile), and deliver refuses an article or tutorial whose raw background is not staged (needs in post-types.mjs). Which backgrounds are delivered and archived is the staging and files lists in post-types.mjs."
 
 PACS0005:
   anchor: "tools/atomic-json.mjs:writeJsonAtomic"
@@ -70,6 +74,8 @@ PACS0005:
     - "tools/scan-assets.mjs"
     - "tools/dashboard-data.mjs"
     - "tools/publish.mjs"
+    - "pipeline/deliver.mjs"
+    - "pipeline/archive-to-dispatch-posts.mjs"
     - "pipeline/social/records.mjs"
     - "pipeline/social/run.mjs"
   fails_silently: "a concurrent reader loads a truncated plan.json or assets.json and sees a partial or invalid queue"
@@ -82,10 +88,11 @@ PACS0006:
   sync_with:              # KNOWN sites, not exhaustive — grep for more before you finish
     - "tools/scan-assets.mjs"
     - "pipeline/backfill-archive-numbers.mjs"
+    - "pipeline/deliver.mjs"
   fails_silently: "re-archiving a delivery mints a duplicate under a new number, or the slides LinkedIn document title loses its #NNN"
   justification: "the archive writes meta.number and scan-assets reads that same field to build the document title, so producer and consumer are coupled through a key neither side validates"
   kind: "message-contract"
-  notes: "On first archive the assigned number is stamped into the delivery meta.json; a re-archive reuses it and overwrites <prefix>-NNN.* in place. scan-assets reads meta.number for the title Pietro.works IN_THE_LOOP.MD #NNN. Folders archived before numbers were stamped were backfilled 2026-11-12 by pipeline/backfill-archive-numbers.mjs (sha256 match against the archived copy, 42 stamped, 0 ambiguous); rerun it dry-run if a queue folder ever shows up without a number. Since 2026-11-21 meta.doc_title, when present, wins over the #NNN title (decks outside the series, e.g. the PETRUS.PRINTS brand deck titled petrusprints.shop); never reuse meta.title for this, every series deck already carries it as the content title."
+  notes: "The archiver refuses a folder without a valid meta.json, because the number would have nowhere to live. On first archive the assigned number is stamped into the delivery meta.json before any file is copied; deliver.mjs takes the number from the delivered folder and ignores one in staging; a re-archive reuses it and overwrites <prefix>-NNN.* in place. scan-assets reads meta.number for the title Pietro.works IN_THE_LOOP.MD #NNN. Folders archived before numbers were stamped were backfilled 2026-11-12 by pipeline/backfill-archive-numbers.mjs (sha256 match against the archived copy, 42 stamped, 0 ambiguous); rerun it dry-run if a queue folder ever shows up without a number; since 2026-12-26 it reports a folder as ambiguous when its image matches a number another folder already holds. Since 2026-11-21 meta.doc_title, when present, wins over the #NNN title (decks outside the series, e.g. the PETRUS.PRINTS brand deck titled petrusprints.shop); never reuse meta.title for this, every series deck already carries it as the content title."
 
 PACS0007:
   anchor: "tools/publish.mjs:withCalendarLock"
@@ -98,7 +105,7 @@ PACS0007:
   fails_silently: "a CLI publish and a Studio apply-plan interleave calendar writes, losing bookings or double-scheduling the same asset on LinkedIn"
   justification: "two independent entrypoints write db/calendar.json and the LinkedIn side effect happens before the write, so an interleaved run can post the same asset twice with nothing reporting an error"
   kind: "convention"
-  notes: "The schedule loop holds an exclusive calendar.json.lock and re-reads the calendar before each post, skipping any asset another run already scheduled. tools/publish.mjs and tools/linkedin-core.mjs are tracked since 2026-11-12 (scanned clean of secrets; the LinkedIn session lives in a Chrome profile under the home folder and db/ is gitignored, keep it that way). Since 2026-11-12 apply, apply-plan and unschedule each hold the lock across read -> book -> LinkedIn -> write (dry-run reads without it), and scheduleBookings flips any booking that never reached scheduleOne to failed in a finally block, so a dead run cannot leave pending rows that block the asset and slot forever. Tested with a stubbed linkedin-core (happy path, login fail, Chrome fail, mid-run throw, concurrent apply-plan, concurrent unschedule). Since 2026-12-23 pipeline/social/run.mjs books only by spawning publish.mjs apply-plan (normal Chrome since 2026-12-26), never by writing the calendar; its plan row carries caption_override and source_run, so for those bookings the calendar row, not assets.json, holds the posted caption, and re-applying the asset without the run falls back to the original caption. Since 2026-12-23 apply --override (npm run dispatch -- ID --override, and Studio's Post now button through /api/post since 2026-12-26) posts an asset immediately even when it has a live booking and keeps both rows, the new one with post_now and slot = post time, so one asset_id can hold two live rows; unschedule skips post_now rows, which are already public. The calendar lock itself is never bypassed."
+  notes: "The schedule loop holds an exclusive calendar.json.lock and re-reads the calendar before each post, skipping any asset another run already scheduled. tools/publish.mjs and tools/linkedin-core.mjs are tracked since 2026-11-12 (scanned clean of secrets; the LinkedIn session lives in a Chrome profile under the home folder and db/ is gitignored, keep it that way). Since 2026-11-12 apply, apply-plan and unschedule each hold the lock across read -> book -> LinkedIn -> write (dry-run reads without it), and scheduleBookings flips any booking that never reached scheduleOne to failed in a finally block, so a dead run cannot leave pending rows that block the asset and slot forever. Tested with a stubbed linkedin-core (happy path, login fail, Chrome fail, mid-run throw, concurrent apply-plan, concurrent unschedule). Since 2026-12-23 pipeline/social/run.mjs books only by spawning publish.mjs apply-plan (normal Chrome since 2026-12-26), never by writing the calendar; its plan row carries caption_override and source_run, so for those bookings the calendar row, not assets.json, holds the posted caption, and re-applying the asset without the run falls back to the original caption. Since 2026-12-23 apply --override (npm run dispatch -- ID --override, and Studio's Post now button through /api/post since 2026-12-26) posts an asset immediately even when it has a live booking and keeps both rows, the new one with post_now and slot = post time, so one asset_id can hold two live rows; unschedule skips post_now rows, which are already public. The calendar lock itself is never bypassed. Since 2026-12-26 apply and apply-plan refuse an incomplete post before booking (no caption, no document title, or a media file that is missing, empty or cut off: tools/media-check.mjs) and exit 1; linkedin-core stops the post when LinkedIn never loads the image, or when no large blob/data image is in the composer before Post or Schedule, instead of posting the text alone. publish.mjs exits 1 when any booking failed or nothing was booked, and the dashboard keeps showing a live booking after a failed Post now."
 
 PACS0008:
   anchor: "renderer/news.mjs:suppressEditorChrome"
@@ -124,7 +131,7 @@ PACS0009:
   fails_silently: "a quote posted by the retired legacy scheduler re-enters the schedulable queue and is posted twice, or a quote silently drops out of assets.json because its caption heading no longer parses or its image is in another folder"
   justification: "scanQuotes takes pre-Studio posted-state from the frozen legacy queue.tsv (status scheduled|skipped) and captions from linkedin-posts.md '## Post NNN' headings, two files no running tool writes any more (both in this repo's quotes/ folder since 2026-12-21), with no check that either still means what the scanner assumes"
   kind: "message-contract"
-  notes: "Since 2026-11-12 scanQuotes walks every quotes.tsv row; a row becomes an asset when its image pietro-quote-NNN.png is in assets/linkedin-images-2160 (quote.mjs DEFAULT_OUT) and linkedin-posts.md has its ## Post NNN caption; missing either is logged with the fix. The legacy queue.tsv is FROZEN as the record of quotes posted before Studio (scheduled|skipped never return). The legacy scheduler and exporter (both copies, gen/quote and quotes/) are retired with a hard exit 2 at import time; all quote bookings go through Studio into db/calendar.json, and publish.mjs' live-booking check guards double posts. studio-server aliases /renderer/quotes.tsv to the same quotes.tsv. 2026-12-21: quote data moved from pietro.works/gen/quote into quotes/ (the website repo keeps no generators); legacy-queue.tsv is the old linkedin-schedule/queue.tsv; scanQuotes now logs instead of silently returning when the tsv, captions or legacy record is missing. The legacy scheduler copies were deleted with the website folders. Quotes are a flat library, not a delivery folder, so they sit outside PACS0001. slots.json has no managed quote pool by design (even-quote is managed:false); schedule via apply-plan."
+  notes: "Since 2026-11-12 scanQuotes walks every quotes.tsv row; a row becomes an asset when its image pietro-quote-NNN.png is in assets/linkedin-images-2160 (quote.mjs DEFAULT_OUT) and linkedin-posts.md has its ## Post NNN caption; missing either is logged with the fix. The legacy queue.tsv is FROZEN as the record of quotes posted before Studio (scheduled|skipped never return). The legacy scheduler and exporter (both copies, gen/quote and quotes/) are retired with a hard exit 2 at import time; all quote bookings go through Studio into db/calendar.json, and publish.mjs' live-booking check guards double posts. studio-server aliases /renderer/quotes.tsv to the same quotes.tsv. 2026-12-21: quote data moved from pietro.works/gen/quote into quotes/ (the website repo keeps no generators); legacy-queue.tsv is the old linkedin-schedule/queue.tsv. Since 2026-12-26 a missing or unreadable tsv, captions file or legacy record keeps the previous quote entries and logs it, so a lost legacy record cannot put posted quotes back in the queue. The legacy scheduler copies were deleted with the website folders. Quotes are a flat library, not a delivery folder, so they sit outside PACS0001. slots.json has no managed quote pool by design (even-quote is managed:false); schedule via apply-plan."
 
 PACS0010:
   anchor: "renderer/tutorial.mjs:inject"

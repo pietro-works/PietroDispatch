@@ -9,7 +9,7 @@ description: Run the daily Pietro Dispatch pipeline. Use when asked to produce t
 
 You are running one cycle of Pietro Dispatch. Read `MASTERPLAN.md` once if you have not. Voice is governed by `prompts/PIETRO_WORKS_VOICE.MD` and `prompts/HUMANIZE.md`. Curation by `prompts/curation.md`. The artifact spec and the template field mapping by `prompts/generation.md`. Follow those files; this one is the sequence and the data contracts.
 
-Set `DATE` to today in `YYYY-MM-DD`. All staging lives under `work/news-<DATE>/`. One batch per day
+Before you start: `node ../pietro-enterprise/ops/preflight.mjs`. On a red preflight, fix it or stop and report; make nothing. Set `DATE` with `TZ=Europe/Warsaw date +%F`. All staging lives under `work/news-<DATE>/`. One batch per day
 is the norm. If you deliberately run a second batch the same day (a themed set), stage it under
 `work/news-<DATE>-<theme>/` so it cannot overwrite the first batch's backgrounds, and deliver it to
 its own candidate folders. `generate-images.mjs` also refuses to silently overwrite: an existing
@@ -34,7 +34,7 @@ Assign each variation an id `<NN>-<v>`, NN the topic 01 to 03, v the variant 1 o
 
 ## Step 4 — Images
 
-Run `node pipeline/generate-images.mjs --in work/news-<DATE>/prompts.json --out work/news-<DATE>/backgrounds`. It writes `bg-<id>.png` at 1080 for each prompt. Requires `OPENAI_API_KEY` in the environment. The model is `gpt-image-2`, which needs OpenAI organization verification on the account, or the calls fail with a 401/403; that is an account state, not a prompt problem. If a generation is blocked or fails after retries, regenerate that one image prompt with a lightly rephrased prompt rather than failing the run.
+Run `node pipeline/generate-images.mjs --in work/news-<DATE>/prompts.json --out work/news-<DATE>/backgrounds`. It writes `bg-<id>.png` at 1080 for each prompt. Requires `OPENAI_API_KEY` in the environment. The model is `gpt-image-2`, which needs OpenAI organization verification on the account, or the calls fail with a 401/403. A billing error or a 401/403 is account state, not a prompt problem: keep the staging folder, stop and report. Run it in the background so it does not look hung. If a generation is blocked or fails after retries, regenerate that one image prompt with a lightly rephrased prompt rather than failing the run.
 
 Every background follows one fixed look rule: the brand's cool navy and cyan base plus a single contained warm accent on the opposite side of the color wheel. The rule lives in `prompts/generation.md`; the brand grade and palette it sits on are defined in `pietro.works/design/DESIGN.md`.
 
@@ -46,21 +46,25 @@ Run `node renderer/news.mjs --cards work/news-<DATE>/cards.json --root work/news
 
 Before assembling, render a 2-by-3 contact sheet of the six cards and eyeball it: each headline sits on one or two lines with no orphan (never three) and breaks balanced with the accent inside those two lines, each summary is exactly two lines with a nearly-full second line, the accent phrase reads, the summary stays legible over the background, and the warm accent landed. The renderer prints the fit measurement per card (`h=<lines>L@<size>px s=<lines>L/<fill>%`) and flags `[fit FAIL]`; treat any flag as a blocker, and run with `--check-fit` to make the render exit non-zero on a violation. Fix a card before it ships, not after.
 
-Build the Drive folder `pietro-works-env/queue/Pietro Dispatch/<DATE>/`. For each topic create `candidate-<NN>-<slug>/` and place its two backgrounds as `bg-1.png` and `bg-2.png`, its two cards as `post-1.png` and `post-2.png`, its two captions as `caption-1.txt` and `caption-2.txt`, and a `meta.json` from `meta/<NN>.json`. Write `_index.md` at the date root listing the three topics, the angle for each, and the source links. If you run a second themed batch the same day, name its index `_index-<theme>.md` so it does not overwrite the first batch's index.
+Run both review gates (`../pietro-enterprise/skills/review/SKILL.md`) on the staging folder now, before anything is written to Drive. The objective half of gate 2 is `npm run deliver -- work/news-<DATE> --dry-run`: it assembles the delivery in a temp folder and validates it against the contract. Fix and re-render until both gates pass.
 
-How you write it depends on where you run. When Drive for Desktop is mounted (a local manual run), assemble the folder directly on the mount at `<My Drive>/pietro-works-env/queue/Pietro Dispatch/<DATE>/` and let it sync. That avoids pushing multi-megabyte PNGs through the Google Drive connector, which is slow and floods the context with base64. In the cloud routine, where there is no mount, use the connector. Either way, strip any `.DS_Store` macOS drops into the folder before you call it done.
+Before the first upload of a session that writes to Drive, confirm with Pietro, unless a scheduled task already authorizes it. Then:
 
-Once each candidate is delivered, archive it into the flat archive: `node pipeline/archive-to-dispatch-posts.mjs "<My Drive>/pietro-works-env/queue/Pietro Dispatch/<DATE>/candidate-<NN>-<slug>"`, once per candidate. It copies (never moves) into `pietro-works-env/dispatch-posts/` as the next `news-NNN`, so the queue folder stays intact for Studio.
+`npm run deliver -- work/news-<DATE>`
 
-Before the first upload of a session that writes to Drive, confirm with Pietro. After that, proceed.
+It writes one `candidate-<NN>-<slug>/` per `meta/<NN>.json` (each needs a `slug`) to `queue/Pietro Dispatch/<DATE>/`, copies the post into `dispatch-posts/` as `news-NNN`, and adds it to Studio. It never posts. If it stops halfway, run it again. Give it the themed folder name when you staged a second batch.
+
+Then write `_index.md` at the queue date root: the three topics, the angle for each, and the source links. A second themed batch the same day uses `_index-<theme>.md`, so it does not overwrite the first.
+
+In a cloud run with no Drive mount, `deliver` cannot run: build the same folder through the connector.
 
 ## Files and the archive (three homes, one job each)
 
-- **`work/news-<DATE>/` in this repo is staging only.** It organizes background generation and rendering: `prompts.json`, `cards.json`, `backgrounds/`, `cards/`, `captions/`, `meta/`. It is scratch. Nothing here is the finished asset.
-- **`pietro-works-env/queue/Pietro Dispatch/<DATE>/` is the structured delivery.** Studio scans, schedules, and posts from here. It must match the contract (Step 6).
-- **`pietro-works-env/dispatch-posts/` is the flat unified archive, the final store.** `archive-to-dispatch-posts.mjs` copies each delivered candidate here as `news-NNN.png` (+ `-b` for variation 2), `bg-news-NNN.png` (+ `-b`), and `caption-news-NNN.txt` (+ `-b`). This is what Pietro browses and references by number ("news-012", "slides-004").
+- **`work/news-<DATE>/`** is staging: where you work and where you fix things.
+- **`queue/Pietro Dispatch/<DATE>/candidate-<NN>-<slug>/`** is the delivery. Studio schedules and posts from here.
+- **`dispatch-posts/`** is the flat archive Pietro browses by number (`news-NNN`).
 
-**Re-rendering or fixing an asset that is already archived.** The archive is now idempotent: on first archive it stamps the assigned `NNN` into the candidate's `meta.json` (`"number"`), and re-running the script on the same candidate reuses it and overwrites `dispatch-posts/news-NNN.*` in place instead of minting a duplicate. So the safe update path is: fix the candidate in its `queue/` folder, then re-run `archive-to-dispatch-posts.mjs` on it. The number is pinned in meta, so both homes stay in sync.
+**Fixing a delivered post:** fix it in staging and run `npm run deliver` on the same folder again. It keeps the number, updates both homes in place, and saves a replaced background as `bg-*.old-<stamp>` first. If the staging folder is gone, fix the `queue/` folder and run `node pipeline/archive-to-dispatch-posts.mjs "<queue folder>"`, then `npm run scan`; the number stays.
 
 ## Notes
 

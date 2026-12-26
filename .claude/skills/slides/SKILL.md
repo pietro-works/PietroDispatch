@@ -14,7 +14,7 @@ LinkedIn document carousel. Read `MASTERPLAN.md` once for the system. Voice is g
 mapping by `prompts/slides-generation.md`. This file is the sequence and the data contracts.
 
 Slides are evergreen, not news. Cadence is Tuesday and Thursday (dispatch runs odd days).
-Set `DATE` to today in `YYYY-MM-DD`. All staging lives under `work/slides-<DATE>-<slug>/`, where
+Before you start: `node ../pietro-enterprise/ops/preflight.mjs`. On a red preflight, fix it or stop and report; make nothing. Set `DATE` with `TZ=Europe/Warsaw date +%F`. All staging lives under `work/slides-<DATE>-<slug>/`, where
 `<slug>` is the concept slug from Step 1. The slug is not decoration: staging keyed on the date
 alone lets a second deck on the same day overwrite the first deck's backgrounds in a shared
 folder. Two decks in one day is exactly how deck 007's raw art was lost. Slug-scope the folder
@@ -49,7 +49,7 @@ Under `work/slides-<DATE>-<slug>/` write:
 
 ## Step 4 — Images
 
-Run `node pipeline/generate-images.mjs --in work/slides-<DATE>-<slug>/prompts.json --out work/slides-<DATE>-<slug>/backgrounds`. Writes `bg-<id>.png` at 1080 for each prompt. Requires `OPENAI_API_KEY` (in `~/.zshenv` so non-interactive scheduled shells see it). Same `gpt-image-2` model and warm-accent look as dispatch. If one image is blocked, rephrase that prompt and retry.
+Run `node pipeline/generate-images.mjs --in work/slides-<DATE>-<slug>/prompts.json --out work/slides-<DATE>-<slug>/backgrounds`. Writes `bg-<id>.png` at 1080 for each prompt. Requires `OPENAI_API_KEY` (in `~/.zshenv` so non-interactive scheduled shells see it). Same `gpt-image-2` model and warm-accent look as dispatch. Run it in the background so it does not look hung. If one image is blocked, rephrase that prompt and retry. A billing error or a 401/403 is account state: keep the staging folder, stop and report.
 
 ## Step 5 — Render and stitch
 
@@ -83,24 +83,21 @@ lands inside the wrapped line without a stranded leading word. When an accent cl
 keep its trailing period inside the `hl` so the gradient carries the period; a plain white `.`
 hanging off the accent is the tell it was left out. Fix it before upload, not after.
 
-Build the Drive folder `pietro-works-env/queue/Pietro Slides/<DATE>-<slug>/`: the `post-*.png` slides, `slides.pdf`
-(the LinkedIn document to upload), `caption.txt`, `meta.json`, and the raw `bg-*.png` from
-`work/slides-<DATE>-<slug>/backgrounds/` (copy them flat into the folder). The backgrounds are
-required by the contract: they are the only re-render source and exist nowhere else. When Drive for Desktop is
-mounted, assemble directly on the mount at `<My Drive>/pietro-works-env/queue/Pietro Slides/` and let it sync; do not
-push PNGs through the connector. Strip any `.DS_Store` before finishing.
+Run both review gates (`../pietro-enterprise/skills/review/SKILL.md`) on the staging folder now, before anything is written to Drive. The objective half of gate 2 is `npm run deliver -- work/slides-<DATE>-<slug> --dry-run`: it assembles the delivery in a temp folder and validates it against the contract. Fix and re-render until both gates pass.
 
-Once delivered, archive the deck into the flat archive: `node pipeline/archive-to-dispatch-posts.mjs "<My Drive>/pietro-works-env/queue/Pietro Slides/<DATE>-<slug>"`. It copies (never moves) into `pietro-works-env/dispatch-posts/` as the next `slides-NNN`, so the queue folder stays intact for Studio.
+Before the first upload of a session that writes to Drive, confirm with Pietro, unless a scheduled task already authorizes it. Then:
 
-Before the first upload of a session that writes to Drive, confirm with Pietro. After that, proceed.
+`npm run deliver -- work/slides-<DATE>-<slug>`
+
+It writes the pages, `slides.pdf`, the caption, `meta.json`, the raw backgrounds and the deck spec to `queue/Pietro Slides/<DATE>-<slug>/`, copies the post into `dispatch-posts/` as `slides-NNN`, and adds it to Studio. It never posts. If it stops halfway, run it again.
 
 ## Files and the archive (three homes, one job each)
 
-- **`work/slides-<DATE>-<slug>/` in this repo is staging only.** It organizes background generation and rendering: `slides.json`, `prompts.json`, `backgrounds/`, `slides/` (the rendered `post-*.png`), `slides.pdf`, `caption.txt`, `meta.json`. Scratch. Nothing here is the finished deck.
-- **`pietro-works-env/queue/Pietro Slides/<DATE>-<slug>/` is the structured delivery.** Studio scans, schedules, and posts the PDF from here. It must match the contract (Step 6).
-- **`pietro-works-env/dispatch-posts/` is the flat unified archive, the final store.** `archive-to-dispatch-posts.mjs` copies the deck here as `slides-NNN.pdf`, `slides-NNN.png` (the cover, `post-01`), `caption-slides-NNN.txt`, and the raw `bg-slides-NNN-<id>.png`. This is what Pietro browses and references by number ("slides-004"). The individual pages live only inside the PDF, but the raw backgrounds are now archived so the deck is always re-renderable.
+- **`work/slides-<DATE>-<slug>/`** is staging: where you work and where you fix things.
+- **`queue/Pietro Slides/<DATE>-<slug>/`** is the delivery. Studio schedules and posts from here.
+- **`dispatch-posts/`** is the flat archive Pietro browses by number (`slides-NNN`).
 
-**Re-rendering or fixing a deck that is already archived.** The archive is now idempotent: on first archive it stamps the assigned `NNN` into the delivery `meta.json` (`"number"`), and re-running the script on the same folder reuses that number and overwrites `dispatch-posts/slides-NNN.*` in place instead of minting a duplicate. So the safe update path is: fix the deck in its `queue/` folder, then re-run `archive-to-dispatch-posts.mjs` on it. Both homes stay in sync because the number is pinned in meta.
+**Fixing a delivered post:** fix it in staging and run `npm run deliver` on the same folder again. It keeps the number, updates both homes in place, and saves a replaced background as `bg-*.old-<stamp>` first. If the staging folder is gone, fix the `queue/` folder and run `node pipeline/archive-to-dispatch-posts.mjs "<queue folder>"`, then `npm run scan`; the number stays. To re-render from there, copy its `bg-*.png` into a `backgrounds/` folder beside `spec.json` first.
 
 ## Notes
 

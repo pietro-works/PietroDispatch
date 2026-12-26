@@ -9,7 +9,7 @@ description: Make one Pietro.works fluxogram: an evergreen concept taught as a w
 
 You are producing one Pietro.works fluxogram: a durable idea laid out as a wide six-card horizontal flow. Read `MASTERPLAN.md` once for the system. Voice is governed by `prompts/PIETRO_WORKS_VOICE.MD` and `prompts/HUMANIZE.md`. The concept bar is the evergreen scan in `prompts/slides-curation.md` (shared with slides). The spec design and the caption format are `prompts/fluxogram-generation.md`. This file is the sequence and the data contracts.
 
-Fluxograms are evergreen, not news, and a single wide PNG, not a carousel or a PDF. The track runs on a schedule: two fluxograms every Thursday at 13:00, the same hour as slides, each a fresh durable idea. It can also be run on demand. Set `DATE` to today in `YYYY-MM-DD`, derive a short kebab `slug` from the concept, and stage under `work/fluxogram-<DATE>-<slug>/`.
+Fluxograms are evergreen, not news, and a single wide PNG, not a carousel or a PDF. The track runs on a schedule: two fluxograms every Thursday at 13:00, the same hour as slides, each a fresh durable idea. It can also be run on demand. Before you start, run `node ../pietro-enterprise/ops/preflight.mjs`. On a red preflight, fix it or stop and report; make nothing. The API key it checks is not needed here. Set `DATE` with `TZ=Europe/Warsaw date +%F`, derive a short kebab `slug` from the concept, and stage under `work/fluxogram-<DATE>-<slug>/`.
 
 ## Step 1: Scan and pick
 
@@ -21,7 +21,7 @@ Per `prompts/fluxogram-generation.md`, design the spec: `kick`, `flow` (three be
 
 ## Step 3: Stage
 
-Pick a background from `pietro-works-env/queue/Pietro Dispatch/2026-06-30/bg-db/` (`bg-01.png` to `bg-20.png`, cold steel with one warm glow) that no recent fluxogram used, set the spec's `bg` to its absolute path, and tune `bgPos` and `bgOpacity` per the generation doc. Under `work/fluxogram-<DATE>-<slug>/` write:
+Pick a background from `pietro-works-env/queue/Pietro Dispatch/2026-06-30/bg-db/` (`bg-01.png` to `bg-20.png`, cold steel with one warm glow) that no recent fluxogram used, copy it into staging as `bg.png`, set the spec's `bg` to the library file's absolute path (not the staged copy), and tune `bgPos` and `bgOpacity` per the generation doc. Under `work/fluxogram-<DATE>-<slug>/` write:
 
 - `spec.json`: the `spec` object, the full fluxo spec the renderer consumes.
 - `caption.txt`: the caption, paste-ready.
@@ -37,19 +37,21 @@ There is no `--check-fit` for fluxograms. The layout is placed as written, so QA
 
 Open `fluxogram.png` and read it once, edge to edge: every card `name` sits on one line, no mono line is cut at a card edge (the `nowrap` tell, a phrase running under the border), the six glyphs match their steps, the hero card reads as the pivot and its `tag` chip fits, the `flow` beats and both foot values read, and the warm background accent sits behind the cards without fighting the copy. Fix any clip or wrong glyph in `spec.json` and re-render before delivery, not after.
 
-Build the Drive folder `pietro-works-env/queue/Pietro Fluxograms/<DATE>-<slug>/`: `fluxogram.png` (2400x822), `spec.json`, `caption.txt`, `meta.json`. When Drive for Desktop is mounted, assemble directly on the mount at `<My Drive>/pietro-works-env/queue/Pietro Fluxograms/` and let it sync; do not push the PNG through the connector. Strip any `.DS_Store` before finishing.
+Run both review gates (`../pietro-enterprise/skills/review/SKILL.md`) on the staging folder now, before anything is written to Drive. The objective half of gate 2 is `npm run deliver -- work/fluxogram-<DATE>-<slug> --dry-run`: it assembles the delivery in a temp folder and validates it against the contract. Fix and re-render until both gates pass.
 
-Once delivered, archive into the flat archive: `node pipeline/archive-to-dispatch-posts.mjs "<My Drive>/pietro-works-env/queue/Pietro Fluxograms/<DATE>-<slug>" --type fluxo`. It copies (never moves) into `pietro-works-env/dispatch-posts/` as the next `pietro-fluxo-NNN`, so the queue folder stays intact for Studio.
+Before the first upload of a session that writes to Drive, confirm with Pietro, unless a scheduled task already authorizes it. Then:
 
-Before the first upload of a session that writes to Drive, confirm with Pietro. After that, proceed.
+`npm run deliver -- work/fluxogram-<DATE>-<slug>`
+
+It writes `fluxogram.png`, `spec.json`, `caption.txt`, `meta.json` and `bg.png` to `queue/Pietro Fluxograms/<DATE>-<slug>/`, copies the post into `dispatch-posts/` as `pietro-fluxo-NNN`, and adds it to Studio. It never posts. If it stops halfway, run it again.
 
 ## Files and the archive (three homes, one job each)
 
-- **`work/fluxogram-<DATE>-<slug>/` in this repo is staging only.** It organizes the render: `spec.json`, `caption.txt`, `meta.json`, and the rendered `fluxogram.png`. Scratch. Nothing here is the finished asset.
-- **`pietro-works-env/queue/Pietro Fluxograms/<DATE>-<slug>/` is the structured delivery.** Studio scans and posts the PNG from here. It must match the contract (Step 5).
-- **`pietro-works-env/dispatch-posts/` is the flat unified archive, the final store.** `archive-to-dispatch-posts.mjs` copies the fluxogram here as `pietro-fluxo-NNN.png`, `pietro-fluxo-NNN.json` (the spec, so it stays re-renderable), and `caption-pietro-fluxo-NNN.txt`. This is what Pietro browses and sources by number.
+- **`work/fluxogram-<DATE>-<slug>/`** is staging: where you work and where you fix things.
+- **`queue/Pietro Fluxograms/<DATE>-<slug>/`** is the delivery. Studio schedules and posts from here.
+- **`dispatch-posts/`** is the flat archive Pietro browses by number (`pietro-fluxo-NNN`).
 
-**Re-rendering or fixing a fluxogram that is already archived.** The archive script only ever assigns the NEXT free `NNN`, so re-running it makes a duplicate, not an update. To update an existing fluxogram (an edited card, a new background), do not re-run the script: find its existing `NNN` (match the caption or the spec), then overwrite the same `dispatch-posts/pietro-fluxo-NNN.{png,json}` (and the caption if it changed) directly with the new render. Always update BOTH places, the `queue/` folder Studio posts from AND the matching `dispatch-posts/NNN` entry, or the two silently drift.
+**Fixing a delivered post:** fix it in staging and run `npm run deliver` on the same folder again. It keeps the number, updates both homes in place, and saves a replaced background as `bg-*.old-<stamp>` first. If the staging folder is gone, fix the `queue/` folder and run `node pipeline/archive-to-dispatch-posts.mjs "<queue folder>"`, then `npm run scan`; the number stays.
 
 ## Notes
 

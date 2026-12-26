@@ -11,7 +11,7 @@ You are producing the cover banner for one LinkedIn article. The banner is 1920x
 
 Input: the article's title or draft (from Pietro or a file he points at), plus an optional category and series kicker. If there is no article text at all, ask for at least a title and angle; do not invent an article.
 
-Set `DATE` to today in `YYYY-MM-DD` and derive a short kebab `slug` from the article. Staging lives under `work/article-<DATE>-<slug>/`.
+Set `DATE` with `TZ=Europe/Warsaw date +%F` and derive a short kebab `slug` from the article. Staging lives under `work/article-<DATE>-<slug>/`.
 
 ## Step 1 — Write
 
@@ -37,16 +37,15 @@ Then eyeball both banners: headline breaks clean, the accent phrase reads, the l
 
 ## Step 5 — Deliver
 
-Build `pietro-works-env/queue/Pietro Articles/<DATE>-<slug>/` on the Drive mount:
+`caption.txt` is optional: the share-post text if Pietro asked for one, per the DISPATCH voice.
 
-- `banner-1.png`, `banner-2.png` — the two covers, 1920x1080.
-- `bg-1.png`, `bg-2.png` — the raw backgrounds, required. They are the only re-render source and live nowhere else once staging is gone; the archive copies them as `bg-article-NNN`.
-- `meta.json` — from staging.
-- `caption.txt` — optional: the share-post text if Pietro asked for one, per the DISPATCH voice.
+Run both review gates (`../pietro-enterprise/skills/review/SKILL.md`) on the staging folder now, before anything is written to Drive. The objective half of gate 2 is `npm run deliver -- work/article-<DATE>-<slug> --dry-run`: it assembles the delivery in a temp folder and validates it against the contract. Fix and re-render until both gates pass.
 
-Strip `.DS_Store`. Validate: `node ../pietro-enterprise/registry/contracts/validate-contract.mjs "<folder>"` must exit 0. Then run the two enterprise gates (Brand Guardian, Validator) per `../pietro-enterprise/skills/review/SKILL.md`.
+Before the first upload of a session that writes to Drive, confirm with Pietro, unless a scheduled task already authorizes it. Then:
 
-Archive: `node pipeline/archive-to-dispatch-posts.mjs "<folder absolute path>"` copies it into `pietro-works-env/dispatch-posts/` as the next `article-NNN` (`-b` for variation 2). The queue folder stays intact.
+`npm run deliver -- work/article-<DATE>-<slug>`
+
+It writes both banners, their raw backgrounds and `meta.json` to `queue/Pietro Articles/<DATE>-<slug>/`, copies the post into `dispatch-posts/` as `article-NNN`, and adds it to Studio. It never posts. If it stops halfway, run it again.
 
 The banner is uploaded manually when Pietro publishes the article on LinkedIn; Studio indexes it for browsing but never auto-posts an article cover.
 
@@ -55,4 +54,4 @@ The banner is uploaded manually when Pietro publishes the article on LinkedIn; S
 - Never put a credential in any file or log.
 - The highlight substring is matched by literal string replace; exact substring or no accent.
 - Keep everything you write free of em dashes.
-- One article, one folder. Re-running for the same article overwrites its own staging; archive `*_old.png` copies first if banners were already delivered, same rule as news.
+- One article, one folder. To fix a delivered one, fix its staging folder and run `npm run deliver` on it again: it keeps the number and saves replaced backgrounds.
