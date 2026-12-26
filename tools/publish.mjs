@@ -6,11 +6,12 @@
  *
  *   node publish.mjs plan
  *   node publish.mjs discover [--headful]
- *   node publish.mjs apply --ids <id1,id2,...> [--dry-run] [--headful] [--max N]
+ *   node publish.mjs apply --ids <id1,id2,...> [--dry-run] [--headful] [--max N] [--override]
  *   node publish.mjs apply-plan --plan <plan.json> [--dry-run] [--headful]
  *   node publish.mjs unschedule --ids <id1,id2,...> [--dry-run] [--headful]
  *   node publish.mjs verify [--headful]
- *   any mode: [--browser chrome|playwright]   default chrome
+ *   apply --ids <one id> --override posts it right now, even when it already has a booking (which stays)
+ *   any mode opens a visible Chrome window; --headless hides it
  *
  * asset ids come from db/assets.json (run scan-assets.mjs first). A slot is reserved per
  * asset; a slot already holding a live booking (pending/scheduled/verified) is skipped.
@@ -30,16 +31,16 @@ const LIVE = new Set(['pending', 'scheduled', 'verified']);
 
 function parseArgs() {
   const [mode = 'help', ...rest] = process.argv.slice(2);
-  const o = { mode, ids: null, plan: null, dryRun: false, headless: true, max: Infinity, loginTimeout: 600, keepOpen: false, browser: 'chrome' };
+  const o = { mode, ids: null, plan: null, dryRun: false, headless: false, max: Infinity, loginTimeout: 600, keepOpen: false, override: false };
   for (let i = 0; i < rest.length; i += 1) {
     const a = rest[i];
     if (a === '--ids') o.ids = rest[++i].split(',').map((s) => s.trim()).filter(Boolean);
     else if (a === '--plan') o.plan = resolve(rest[++i]);
     else if (a === '--dry-run') o.dryRun = true;
-    else if (a === '--headless') o.headless = true;   // default; kept so old commands still parse
-    else if (a === '--headful') o.headless = false;   // opt-in only: a visible Chrome window, e.g. to log in once
+    else if (a === '--headless') o.headless = true;   // opt-in only
+    else if (a === '--headful') o.headless = false;   // default: a visible Chrome window; kept so old commands still parse
+    else if (a === '--override') o.override = true;
     else if (a === '--keep-open') o.keepOpen = true;
-    else if (a === '--browser') { o.browser = rest[++i]; if (!['chrome', 'playwright'].includes(o.browser)) throw new Error(`--browser must be chrome or playwright, got ${o.browser}`); }
     else if (a === '--max') o.max = Number(rest[++i]);
     else if (a === '--login-timeout') o.loginTimeout = Number(rest[++i]);
     else throw new Error(`Unknown argument: ${a}`);
@@ -47,11 +48,10 @@ function parseArgs() {
   return o;
 }
 
-/** Chrome over CDP is the default; --browser playwright uses the isolated profile in pipeline/social. */
-async function withBrowser(opts, fn) {
-  if (opts.browser !== 'playwright') return runWithChrome(opts, fn);
-  const { runWithPlaywright } = await import('../pipeline/social/browser.mjs');
-  return runWithPlaywright(opts, fn);
+/** A rewritten post (source_run) never books without a person's approval (pipeline/social/safety.mjs). */
+async function assertApproved(bookings) {
+  const gated = bookings.filter((b) => b.source_run);
+  if (gated.length) await (await import('../pipeline/social/safety.mjs')).assertLiveAllowed(gated);
 }
 
 function utc() { return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'); }
@@ -83,7 +83,7 @@ async function withCalendarLock(fn) {
 
 async function ensureLogin(page, opts) {
   if (await isLoggedIn(page)) return;
-  if (opts.headless) throw new Error(`Not logged in and running headless. Run "discover${opts.browser === 'playwright' ? ' --browser playwright' : ''} --headful" once to authenticate the profile.`);
+  if (opts.headless) throw new Error('Not logged in and running headless. Run "discover" once to authenticate the profile.');
   console.log(`Log in to LinkedIn in the opened Chrome window. Waiting up to ${opts.loginTimeout}s...`);
   if (!await waitForLogin(page, opts.loginTimeout)) throw new Error('LinkedIn login was not detected before timeout');
 }
@@ -106,6 +106,11 @@ async function modePlan() {
   }
 }
 
+const rightNow = (timeZone) => { const d = new Date(); return { slot_iso: d.toISOString(), slot_local: `${d.toLocaleString('sv-SE', { timeZone }).slice(0, 16)} ${timeZone}` }; };
+
+/** Does booking b replace calendar row r? With --override another live booking of the same asset stays on record. */
+const replaces = (b, r, opts) => r.asset_id === b.asset_id && !(opts.override && LIVE.has(r.status) && r.slot_iso !== b.slot_iso);
+
 /** Book requested assets into free slots. Returns { bookings, calendar, skipped }. */
 async function book(opts) {
   const assets = await loadAssets();
@@ -119,12 +124,12 @@ async function book(opts) {
   for (const id of opts.ids) {
     const a = byId.get(id);
     if (!a) { skipped.push(`${id} (not in assets.json)`); continue; }
-    if (liveByAsset.has(id)) { skipped.push(`${id} (already ${liveByAsset.get(id).status} @ ${liveByAsset.get(id).slot_local})`); continue; }
+    if (liveByAsset.has(id) && !opts.override) { skipped.push(`${id} (already ${liveByAsset.get(id).status} @ ${liveByAsset.get(id).slot_local})`); continue; }
     if (a.manual_only) { skipped.push(`${id} (manual_only: article covers are uploaded by hand at publish time, never scheduled)`); continue; }
     if (bookings.length >= opts.max) { skipped.push(`${id} (over --max)`); continue; }
     // poolForType throws for a type with no managed pool; one bad id must not abort the batch
     let slot;
-    try { slot = nextFreeSlot(a.type, calendar, slots, reserved); }
+    try { slot = opts.override ? rightNow(slots.timezone) : nextFreeSlot(a.type, calendar, slots, reserved); }
     catch (e) { skipped.push(`${id} (${e.message})`); continue; }
     if (!slot) { skipped.push(`${id} (no free ${a.type} slot in window)`); continue; }
     reserved.push(slot.slot_iso);
@@ -132,7 +137,7 @@ async function book(opts) {
       asset_id: a.asset_id, type: a.type, kind: a.kind, title: a.title || a.slug,
       media_path: a.media_path, caption: a.caption,
       slot_local: slot.slot_local, slot_iso: slot.slot_iso,
-      status: 'pending', attempts: 0, li_result: '', updated_at_utc: utc(),
+      status: 'pending', attempts: 0, li_result: '', updated_at_utc: utc(), ...(opts.override ? { post_now: true } : {}),
     });
   }
   return { bookings, calendar, skipped };
@@ -140,6 +145,7 @@ async function book(opts) {
 
 async function modeApply(opts) {
   if (!opts.ids || !opts.ids.length) throw new Error('apply needs --ids <id1,id2,...>');
+  if (opts.override && opts.ids.length !== 1) throw new Error('--override posts one asset at a time');
   const run = async () => {
     const { bookings, calendar, skipped } = await book(opts);
     for (const s of skipped) console.log(`skip ${s}`);
@@ -147,7 +153,8 @@ async function modeApply(opts) {
     for (const b of bookings) console.log(`  ${b.slot_local}  ${b.type}/${b.kind}  ${b.asset_id}`);
     if (opts.dryRun) { console.log('dry-run: no calendar write, no browser'); return; }
     if (!bookings.length) return;
-    const rows = [...calendar.filter((b) => !bookings.find((nb) => nb.asset_id === b.asset_id)), ...bookings];
+    await assertApproved(bookings);
+    const rows = [...calendar.filter((r) => !bookings.some((b) => replaces(b, r, opts))), ...bookings];
     await writeCalendar(rows);
     await scheduleBookings(bookings, rows, opts);
   };
@@ -161,12 +168,12 @@ async function scheduleBookings(bookings, rows, opts) {
   // caller holds withCalendarLock (PACS0007)
   let abort = null;
   try {
-  await withBrowser(opts, async ({ page, sessionId, client }) => {
+  await runWithChrome(opts, async ({ page, sessionId, client }) => {
     await ensureLogin(page, opts);
     for (const b of bookings) {
       // Another run may have scheduled this asset while we were booking; a fresh read guards
       // against a double LinkedIn post before we spend the side effect.
-      const live = (await loadCalendar()).find((r) => r.asset_id === b.asset_id && (r.status === 'scheduled' || r.status === 'verified'));
+      const live = !opts.override && (await loadCalendar()).find((r) => r.asset_id === b.asset_id && (r.status === 'scheduled' || r.status === 'verified'));
       if (live) {
         b.status = live.status; b.li_result = `already ${live.status} @ ${live.slot_local}, skipped`;
         b.attempts += 1; b.updated_at_utc = utc();
@@ -186,7 +193,7 @@ async function scheduleBookings(bookings, rows, opts) {
         console.log(`failed ${b.asset_id}: ${b.li_result} hook=${hook} shot=${shot}`);
       }
       b.attempts += 1; b.updated_at_utc = utc();
-      const merged = [...rows.filter((r) => r.asset_id !== b.asset_id), b];
+      const merged = [...rows.filter((r) => !replaces(b, r, opts)), b];
       await writeCalendar(merged);
       rows.length = 0; rows.push(...merged);
       if (b.status === 'scheduled') console.log(b.li_result);
@@ -202,8 +209,7 @@ async function scheduleBookings(bookings, rows, opts) {
     if (stranded.length) {
       const why = `not attempted: ${String((abort && abort.message) || 'run ended early').slice(0, 200)}`;
       for (const b of stranded) { b.status = 'failed'; b.li_result = why; b.updated_at_utc = utc(); }
-      const ids = new Set(stranded.map((b) => b.asset_id));
-      await writeCalendar([...rows.filter((r) => !ids.has(r.asset_id)), ...stranded]);
+      await writeCalendar([...rows.filter((r) => !stranded.some((b) => replaces(b, r, opts))), ...stranded]);
       console.log(`released ${stranded.length} unattempted booking(s): ${why}`);
     }
   }
@@ -256,6 +262,7 @@ async function modeApplyPlan(opts) {
   for (const b of bookings) console.log(`  ${b.slot_local}  ${b.type}/${b.kind}  ${b.asset_id}`);
   if (opts.dryRun) { console.log('dry-run: no calendar write, no browser'); return; }
   if (!bookings.length) return;
+  await assertApproved(bookings);
   const rows = [...calendar.filter((b) => !bookings.find((nb) => nb.asset_id === b.asset_id)), ...bookings];
   await writeCalendar(rows);
   await scheduleBookings(bookings, rows, opts);
@@ -275,12 +282,11 @@ async function modeUnschedule(opts) {
   // booking another run makes meanwhile cannot be overwritten by this run's stale snapshot
   const run = async () => {
   const calendar = await loadCalendar();
-  const liveByAsset = new Map(calendar.filter((b) => LIVE.has(b.status)).map((b) => [b.asset_id, b]));
   const targets = [];
-  for (const id of opts.ids) {
-    const b = liveByAsset.get(id);
-    if (!b) { console.log(`skip ${id} (no live booking)`); continue; }
-    targets.push(b);
+  for (const id of new Set(opts.ids)) {
+    const live = calendar.filter((b) => b.asset_id === id && LIVE.has(b.status) && !b.post_now);   // a post_now row is already public
+    if (!live.length) { console.log(`skip ${id} (no live booking)`); continue; }
+    targets.push(...live);
   }
   console.log(`to unschedule: ${targets.length}`);
   for (const b of targets) console.log(`  ${b.slot_local}  ${b.type}/${b.kind}  ${b.asset_id}`);
@@ -288,7 +294,7 @@ async function modeUnschedule(opts) {
   if (!targets.length) return;
 
   const removed = new Set();
-  await withBrowser(opts, async ({ page, sessionId, client }) => {
+  await runWithChrome(opts, async ({ page, sessionId, client }) => {
     await ensureLogin(page, opts);
     for (const b of targets) {
       try {
@@ -297,7 +303,7 @@ async function modeUnschedule(opts) {
         await new Promise((r) => setTimeout(r, 1500));
         const result = await deleteScheduledPost(page, b.slot_local, { client, sessionId });
         console.log(`${b.asset_id}: ${result}`);
-        removed.add(b.asset_id);
+        removed.add(`${b.asset_id} ${b.slot_iso}`);
       } catch (error) {
         const msg = String(error.message || error).slice(0, 240);
         const shot = await screenshot(page, SHOTS_DIR, `unschedule-fail-${b.asset_id.replace(/[^a-z0-9]+/gi, '_')}`).catch(() => '');
@@ -307,14 +313,14 @@ async function modeUnschedule(opts) {
     }
   });
 
-  if (removed.size) await writeCalendar((await loadCalendar()).filter((b) => !removed.has(b.asset_id)));
+  if (removed.size) await writeCalendar((await loadCalendar()).filter((b) => !removed.has(`${b.asset_id} ${b.slot_iso}`)));
   console.log(`done: ${removed.size}/${targets.length} unscheduled`);
   };
   return opts.dryRun ? run() : withCalendarLock(run);
 }
 
 async function modeDiscover(opts) {
-  await withBrowser(opts, async ({ page }) => {
+  await runWithChrome(opts, async ({ page }) => {
     await ensureLogin(page, opts);
     const shot = await screenshot(page, SHOTS_DIR, 'discover').catch(() => '');
     console.log(`logged_in=true screenshot=${shot}`);
@@ -335,7 +341,7 @@ async function modeVerify(opts) {
   console.log(`calendar: ${expected.length} live future bookings`);
   const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
   let bad = false;
-  await withBrowser(opts, async ({ page }) => {
+  await runWithChrome(opts, async ({ page }) => {
     await ensureLogin(page, opts);
     const list = await readScheduledList(page);
     const byWhen = new Map(list.entries.map((e) => [e.when, e]));

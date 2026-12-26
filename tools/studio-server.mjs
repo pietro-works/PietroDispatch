@@ -11,6 +11,7 @@
  *   POST /api/plan              save week placements to db/plan.json (slots computed server-side)
  *   POST /api/schedule          save plan, then spawn publish.mjs apply-plan (LinkedIn Chrome)
  *   POST /api/render            render a fluxogram / slides / tutorial spec into dispatch-posts
+ *   POST /api/post              { post_id }: post it right now, same as `npm run dispatch -- <post_id> --override`
  *   GET  /api/run               status + log of the current/last schedule run
  *
  * Placements arrive as { asset_id, local: { y, m, d, h } } in the studio timezone;
@@ -27,6 +28,8 @@ import { loadSlots, loadCalendar, zonedLocalToUtcIso } from './slot-engine.mjs';
 import { buildDashboard } from './dashboard-data.mjs';
 import { claimIndex, releaseIndex } from '../pipeline/archive-to-dispatch-posts.mjs';
 import { writeJsonAtomic } from './atomic-json.mjs';
+import { findPost } from './post-id.mjs';
+import { loadConfig } from '../pipeline/social/config.mjs';
 
 const TOOLS_DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(TOOLS_DIR, '..');
@@ -215,6 +218,20 @@ const server = createServer(async (req, res) => {
       run.proc.stdout.on('data', eat); run.proc.stderr.on('data', eat);
       run.proc.on('close', (code) => { run.exitCode = code; run.proc = null; });
       return send(res, 200, { ok: true, planned: rows.length, rejected });
+    }
+
+    // POST BUTTON (server): the hover button on dashboard.html calls this with the post's own ID
+    if (path === '/api/post' && req.method === 'POST') {
+      const { post_id } = await readBody(req);
+      const post = await findPost(post_id);
+      if (!(await loadConfig()).safety.allowLive) return send(res, 409, { error: 'safety.allowLive is false in pipeline/social/config.json' });
+      if (run.proc) return send(res, 409, { error: 'another LinkedIn run is in progress' });
+      run.log = ''; run.exitCode = null; run.startedAt = new Date().toISOString();
+      run.proc = spawn(process.execPath, [join(TOOLS_DIR, 'publish.mjs'), 'apply', '--ids', post.asset_id, '--override'], { cwd: ROOT });
+      const eat = (c) => { run.log += c.toString(); };
+      run.proc.stdout.on('data', eat); run.proc.stderr.on('data', eat);
+      run.proc.on('close', (code) => { run.exitCode = code; run.proc = null; });
+      return send(res, 200, { ok: true });
     }
 
     if (path === '/api/render' && req.method === 'POST') {

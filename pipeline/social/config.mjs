@@ -6,10 +6,8 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const ROOT = resolve(HERE, '..', '..');
 const SHAPE = {
+  safety: ['allowLive'],
   rewrite: ['model', 'factCheckModel', 'factCheck', 'specPath', 'maxAttempts', 'maxChars', 'timeoutMs'],
-  browser: ['profileRoot', 'profile', 'channel', 'viewport', 'locale', 'timezoneId', 'timeoutMs', 'permissions', 'cookies', 'network'],
-  textInput: ['adapter'],
-  reserved: ['M04_browser_configuration', 'M05_interaction'],
 };
 
 function exactKeys(obj, keys, where) {
@@ -22,8 +20,6 @@ function exactKeys(obj, keys, where) {
 export function validateConfig(c) {
   exactKeys(c, Object.keys(SHAPE), 'root');
   for (const [k, keys] of Object.entries(SHAPE)) exactKeys(c[k], keys, k);
-  exactKeys(c.browser.cookies, ['keepDomains'], 'browser.cookies');
-  exactKeys(c.browser.network, ['proxy', 'offline', 'blockedHosts'], 'browser.network');
   return c;
 }
 

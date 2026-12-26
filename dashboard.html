@@ -78,6 +78,16 @@
     padding:11px 16px;font-family:'DM Mono',monospace;font-size:12.5px;margin-bottom:18px;display:none}
   .banner.show{display:block}
   .banner code{color:var(--cyan)}
+  .pid{font:500 12px 'DM Mono',monospace;color:var(--cyan);background:none;border:1px solid var(--line2);border-radius:6px;padding:4px 8px;cursor:pointer;user-select:all}
+  .pid:hover,.pid:focus-visible{border-color:var(--cyan)}
+  .pidrow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px}
+  .tchip .pid{margin:0 9px 8px}
+  /* ---- POST BUTTON (look) ---- */
+  .postbtn{position:absolute;left:10px;top:10px;z-index:2;font:600 12px 'DM Mono',monospace;color:#04121a;background:var(--cyan);border:0;border-radius:8px;padding:8px 12px;cursor:pointer;opacity:0;transition:.12s}
+  .card:hover .postbtn,.postbtn:focus-visible{opacity:1}
+  .postbtn:disabled{background:#1a2740;color:var(--mut);cursor:default}
+  .poststatus{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);width:min(760px,calc(100vw - 32px));max-height:260px;overflow:auto;z-index:50;display:none;
+    background:#0b1424;border:1px solid var(--line2);border-radius:12px;padding:14px 16px;font:12.5px/1.5 'DM Mono',monospace;color:#cdd8ec;white-space:pre-wrap;cursor:pointer}
   /* ---- week planner ---- */
   .tray{display:flex;gap:10px;overflow-x:auto;padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;margin-bottom:18px;min-height:96px}
   .tray:empty::after{content:'nothing unscheduled — hit Refresh queue';color:var(--dim);font-family:'DM Mono',monospace;font-size:12px;align-self:center;padding:0 8px}
@@ -128,6 +138,7 @@
   </div>
   <div class="note" id="note"></div>
 </div>
+<div class="poststatus" id="poststatus" role="status" title="Click to close"></div>
 <div class="bar"><div class="barin">
   <span class="brand">Pietro<sup>.works</sup> — schedule</span>
   <div class="info" id="barinfo">…</div>
@@ -172,6 +183,32 @@ function draw(){
   $('sub').textContent=(LIVEMODE?'live · ':'static · ')+(nx?('next auto slot '+fmt(nx)):'no auto slots in window');
   drawQueue(); drawWeek(); drawBar();
 }
+// The post ID used by `npm run dispatch -- <id>`: click to copy.
+function pidButton(id){
+  const b=document.createElement('button'); b.className='pid'; b.textContent=id; b.title='Copy post ID';
+  b.onclick=async e=>{e.stopPropagation(); try{await navigator.clipboard.writeText(id);b.textContent='copied';}catch{b.textContent='copy failed';} setTimeout(()=>{b.textContent=id;},900);};
+  return b;
+}
+// ---- POST BUTTON (behaviour) ---- hover a card, click, and that post goes out on LinkedIn right now, even if it is already booked
+let posting=false;
+function postStatus(msg){ const el=$('poststatus'); el.textContent=msg; el.style.display='block'; el.scrollTop=el.scrollHeight; }
+$('poststatus').onclick=()=>{$('poststatus').style.display='none';};
+function postButton(c){
+  const b=document.createElement('button'); b.className='postbtn'; b.textContent='▶ Post now'; b.disabled=posting;
+  if(c.status==='scheduled'||c.status==='verified')b.title='Booked for '+fmt(c.slot_local)+'. Posting now keeps that booking too.';
+  b.onclick=e=>{e.stopPropagation(); postNow(c.post_id);};   // stopPropagation: do not also select the card
+  return b;
+}
+async function postNow(id){
+  posting=true; draw(); postStatus(id+' · starting, a Chrome window opens');
+  try{
+    await api('/api/post',{post_id:id});
+    let s; do{ await new Promise(r=>setTimeout(r,1500)); s=await api('/api/run'); postStatus(id+(s.running?' · running\n':' · finished\n')+s.log); }while(s.running);
+    DATA=await api('/api/data');
+    postStatus(id+(/^posted /m.test(s.log)?' · posted on LinkedIn':' · NOT posted')+'\n'+s.log);   // publish.mjs prints "posted ..." only after LinkedIn's composer closed
+  }catch(e){ postStatus(id+' · failed: '+e.message); }
+  posting=false; draw();
+}
 function drawQueue(){
   const g=$('grid'); g.innerHTML='';
   for(const c of DATA.cards){
@@ -182,7 +219,9 @@ function drawQueue(){
       '<div class="thumbwrap">'+(c.thumb_path?('<img alt="" src="'+c.thumb_path+'">'):'')+(c.manual_only?'':'<div class="check">'+(sel.has(c.asset_id)?'✓':'')+'</div>')+'</div>'+
       '<div class="meta"><div class="row"><span class="kind">'+(c.kind==='document'?'◧ deck':c.type==='article'?'▭ cover':'▦ post')+' · '+c.type+'</span>'+
       '<span class="pill" style="color:'+pc[0]+';background:'+pc[1]+'">'+pillLabel(c)+'</span></div>'+
-      '<div class="cap"></div><div class="date">'+c.date+'</div></div>';
+      '<div class="cap"></div><div class="pidrow"><div class="date">'+c.date+'</div></div></div>';
+    if(c.post_id)d.querySelector('.pidrow').appendChild(pidButton(c.post_id));
+    if(LIVEMODE&&c.post_id&&!c.manual_only&&c.status!=='pending')d.appendChild(postButton(c));   // POST BUTTON (where it shows)
     d.querySelector('.cap').textContent=c.caption_preview;
     d.onclick=c.manual_only?null:()=>{sel.has(c.asset_id)?sel.delete(c.asset_id):sel.add(c.asset_id);draw();};
     g.appendChild(d);
@@ -198,6 +237,7 @@ function drawWeek(){
     const t=document.createElement('div'); t.className='tchip'; t.draggable=LIVEMODE; t.dataset.id=c.asset_id;
     t.innerHTML=(c.thumb_path?'<img alt="" src="'+c.thumb_path+'">':'')+'<div class="tt"><span class="ty">'+c.type+'</span></div>';
     t.querySelector('.tt').appendChild(document.createTextNode(c.title||c.asset_id));
+    if(c.post_id)t.appendChild(pidButton(c.post_id));
     t.addEventListener('dragstart',e=>{e.dataTransfer.setData('text/plain',c.asset_id);t.classList.add('dragging');});
     t.addEventListener('dragend',()=>t.classList.remove('dragging'));
     tray.appendChild(t);
@@ -221,7 +261,8 @@ function drawWeek(){
       if(bk){
         const s=document.createElement('div'); s.className='slotchip booked';
         s.innerHTML='<span class="ty2">'+bk.type+'</span><span class="nm"></span>';
-        s.querySelector('.nm').textContent=bk.title||bk.asset_id; s.title=bk.asset_id+' · '+bk.status;
+        s.querySelector('.nm').textContent=bk.title||bk.asset_id; const pid=cardsById.get(bk.asset_id)?.post_id; s.title=(pid?'ID '+pid+' (click to copy) · ':'')+bk.asset_id+' · '+bk.status;
+        if(pid){s.style.cursor='pointer';s.onclick=()=>navigator.clipboard.writeText(pid).then(()=>{const n=s.querySelector('.nm'),o=n.textContent;n.textContent='copied '+pid;setTimeout(()=>{n.textContent=o;},900);}).catch(()=>note('ID '+pid));}
         cell.appendChild(s);
       } else if(placements.has(key)){
         const id=placements.get(key); const c=cardsById.get(id);

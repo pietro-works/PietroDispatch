@@ -74,7 +74,7 @@ export class CdpClient {
   close() { this.ws.close(); }
 }
 
-export async function launchChrome({ headless = true, chrome } = {}) {   // headless unless a caller asks for --headful
+export async function launchChrome({ headless = false, chrome } = {}) {   // a visible window unless a caller asks for --headless
   await mkdir(PROFILE_DIR, { recursive: true });
   const portFile = join(PROFILE_DIR, 'DevToolsActivePort');
   await unlink(portFile).catch(() => {});
@@ -106,11 +106,6 @@ export async function createLinkedInPage(client) {
   const { sessionId } = await client.call('Target.attachToTarget', { targetId: target.targetId, flatten: true });
   const page = (m, p = {}) => client.call(m, p, sessionId);
   await page('Page.enable'); await page('Runtime.enable'); await page('DOM.enable'); await page('Page.bringToFront');
-  // Headless Chrome announces itself as "HeadlessChrome"; present as the ordinary browser so LinkedIn serves the same composer and media editor as headful.
-  try {
-    const ua = (await client.call('Browser.getVersion')).userAgent;
-    if (/HeadlessChrome/.test(ua)) await page('Emulation.setUserAgentOverride', { userAgent: ua.replace('HeadlessChrome', 'Chrome') });
-  } catch {}
   return { page, sessionId };
 }
 
@@ -611,6 +606,20 @@ async function setScheduleInputs(page, slotLocal) {
   }
 }
 
+/** Publishes the finished composer immediately: the submit button reads "Post" when no time is set. */
+async function postNow(page, booking) {
+  const target = () => evaluate(page, `(() => { ${DIALOG_SCOPE} const el = scopedAll('button').find((b) => _vis(b) && !b.disabled && b.getAttribute('aria-disabled') !== 'true' && /^(post|publikuj|opublikuj)$/i.test(String(b.innerText || '').trim())); if (!el) return null; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+  let at = await target();
+  for (let waited = 0; !at && waited < 30000; waited += 500) { await sleep(500); at = await target(); }
+  if (!at) throw new Error('Post button never became available, nothing was posted');
+  await mouseClick(page, at.x, at.y);
+  for (let waited = 0; waited < 90000; waited += 500) {
+    await sleep(500);
+    if (!await isComposerOpen(page)) { await sleep(1500); return `posted ${booking.kind} ${basename(booking.media_path)} now`; }
+  }
+  throw new Error('Post was clicked but the composer stayed open; check LinkedIn before trying again');
+}
+
 /**
  * Schedule one post. booking: { kind:'image'|'document', media_path, caption, slot_local, title }.
  * Throws on any failure; caller captures hook + screenshot. Returns a short result string.
@@ -631,6 +640,7 @@ export async function scheduleOne(page, client, sessionId, booking) {
   await sleep(2500);
   await advanceMediaEditor(page);
   await sleep(800);
+  if (booking.post_now) return postNow(page, booking);
   // Clock: legacy <button aria-label="Schedule post">, or the current <a aria-label="Scheduled">.
   await clickBySelector(page, 'button[aria-label="Schedule post"]', 'schedule control')
     .catch(() => clickBySelector(page, 'a[aria-label="Scheduled"]', 'schedule control'))

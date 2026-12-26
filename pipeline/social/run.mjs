@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 /**
- * M06. Claude draft -> OpenAI rewrite -> browser -> publisher.
+ * M06. Claude draft -> OpenAI rewrite -> publisher.
  *
  *   node pipeline/social/run.mjs draft   --asset <asset_id> [--claude-model <id>]
  *   node pipeline/social/run.mjs publish --run <run_id> --slot "YYYY-MM-DD HH:MM" [--live]
- *   node pipeline/social/run.mjs run     --asset <asset_id> --slot "YYYY-MM-DD HH:MM" [--live]
+ *   node pipeline/social/run.mjs run     --asset <asset_id> --slot "YYYY-MM-DD HH:MM"
+ *   node pipeline/social/run.mjs approve --run <run_id> --slot "YYYY-MM-DD HH:MM"
  *
  * The Claude stage is unchanged: its output is the caption already in db/assets.json.
- * Without --live, publish stops at publish.mjs --dry-run: no browser, no calendar write.
- * First use of the browser profile needs one sign-in by hand:
- *   node tools/publish.mjs discover --browser playwright --headful
+ * Nothing posts by itself: run ends at human review, and --live also needs an approval and
+ * safety.allowLive (safety.mjs). Without --live, publish stops at publish.mjs --dry-run: no browser, no calendar write.
+ * Posting uses the same visible Chrome and signed-in profile as every other post.
  */
 import { spawn } from 'node:child_process';
 import { readFile, mkdir } from 'node:fs/promises';
@@ -18,10 +19,12 @@ import { parseArgs } from 'node:util';
 import { loadConfig, ROOT } from './config.mjs';
 import { RunRecord } from './records.mjs';
 import { rewrite } from './rewrite.mjs';
-import { reservedStatus } from './reserved.mjs';
-import { browserEnv } from './browser.mjs';
+import { askApproval } from './safety.mjs';
 import { writeJsonAtomic } from '../../tools/atomic-json.mjs';
 import { loadCalendar, loadSlots, partsInZone, zonedLocalToUtcIso } from '../../tools/slot-engine.mjs';
+
+const SECRET = /key|token|secret|passw|credential/i;
+const publisherEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !SECRET.test(k)));
 
 async function draft(o, cfg) {
   const asset = JSON.parse(await readFile(join(ROOT, 'db', 'assets.json'), 'utf8')).find((a) => a.asset_id === o.asset);
@@ -48,7 +51,7 @@ async function draft(o, cfg) {
 
 function runPublisher(args) {
   return new Promise((res, rej) => {
-    const p = spawn(process.execPath, [join(ROOT, 'tools', 'publish.mjs'), ...args], { cwd: ROOT, env: browserEnv(), stdio: ['ignore', 'pipe', 'inherit'] });
+    const p = spawn(process.execPath, [join(ROOT, 'tools', 'publish.mjs'), ...args], { cwd: ROOT, env: publisherEnv(), stdio: ['ignore', 'pipe', 'inherit'] });
     let out = ''; p.stdout.on('data', (d) => { out += d; process.stdout.write(d); });
     p.on('error', rej); p.on('close', (code) => (code ? rej(new Error(`publish.mjs exited ${code}`)) : res(out)));
   });
@@ -65,18 +68,16 @@ async function slotFrom(text) {
   return { slot_iso, slot_local: `${text} ${tz}` };
 }
 
-async function publish(rec, o, cfg) {
+async function publish(rec, o) {
   const slot = await slotFrom(o.slot);
   const text = await rec.getText('02-openai');
   const id = rec.data.run_id;
-  await rec.step('M04_browser_configuration', async (s) => { s.status = reservedStatus(cfg.reserved, 'M04_browser_configuration'); });
-  await rec.step('M05_interaction', async (s) => { s.status = reservedStatus(cfg.reserved, 'M05_interaction'); });
   await rec.step(o.live ? 'publish_live' : 'publish_dry_run', async (s) => {
-    Object.assign(s, slot, { browser: 'playwright', profile: cfg.browser.profile });
+    Object.assign(s, slot);
     const plans = join(ROOT, 'db', 'social', 'plans'); await mkdir(plans, { recursive: true });
     const plan = join(plans, `${id}.json`);
     await writeJsonAtomic(plan, [{ asset_id: rec.data.asset_id, ...slot, caption_override: text, source_run: id }]);
-    const out = await runPublisher(['apply-plan', '--plan', plan, '--browser', 'playwright', ...(o.live ? [] : ['--dry-run'])]);
+    const out = await runPublisher(['apply-plan', '--plan', plan, ...(o.live ? [] : ['--dry-run'])]);
     if (!/^to schedule: 1$/m.test(out)) throw new Error('the publisher refused this booking; see its skip line above');
     if (!o.live) return;
     // publish.mjs exits 0 when a single booking fails, so the calendar row is the evidence
@@ -88,13 +89,29 @@ async function publish(rec, o, cfg) {
   console.log(`${rec.data.status} ${id}`);
 }
 
+async function approve(rec, o) {
+  const slot = await slotFrom(o.slot);
+  const asset = JSON.parse(await readFile(join(ROOT, 'db', 'assets.json'), 'utf8')).find((a) => a.asset_id === rec.data.asset_id);
+  const ok = await askApproval(rec, slot, { text: await rec.getText('02-openai'), media: asset?.media_path || 'not found' });
+  console.log(ok ? `approved ${rec.data.run_id}` : 'not approved, nothing will be posted');
+}
+
 async function main() {
   const { values: o, positionals: [mode] } = parseArgs({ allowPositionals: true, options: { asset: { type: 'string' }, run: { type: 'string' }, slot: { type: 'string' }, 'claude-model': { type: 'string' }, live: { type: 'boolean', default: false } } });
   const cfg = await loadConfig();
   if (mode === 'draft' && o.asset) return void await draft(o, cfg);
-  if (mode === 'publish' && o.run) return publish(await RunRecord.open(o.run), o, cfg);
-  if (mode === 'run' && o.asset) { await slotFrom(o.slot); return publish(await draft(o, cfg), o, cfg); }
-  throw new Error('usage: draft --asset ID | publish --run ID --slot "YYYY-MM-DD HH:MM" [--live] | run --asset ID --slot ... [--live]');
+  if (mode === 'publish' && o.run) return publish(await RunRecord.open(o.run), o);
+  if (mode === 'approve' && o.run) return approve(await RunRecord.open(o.run), o);
+  if (mode === 'run' && o.asset) {
+    if (o.live) throw new Error('run never posts. Review it, then: approve, then: publish --live');
+    await slotFrom(o.slot);
+    const rec = await draft(o, cfg);
+    await publish(rec, o);
+    await rec.finish('waiting_for_review');
+    console.log(`\n${await rec.getText('02-openai')}\n\nwaiting for human review: node pipeline/social/run.mjs approve --run ${rec.data.run_id} --slot "${o.slot}"`);
+    return;
+  }
+  throw new Error('usage: draft --asset ID | publish --run ID --slot "YYYY-MM-DD HH:MM" [--live] | run --asset ID --slot ... | approve --run ID --slot ...');
 }
 
 main().catch((e) => { console.error(e.message); process.exit(1); });

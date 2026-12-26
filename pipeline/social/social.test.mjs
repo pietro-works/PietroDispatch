@@ -1,16 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import http from 'node:http';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig, validateConfig, ROOT } from './config.mjs';
-import { reservedStatus } from './reserved.mjs';
-import { RunRecord } from './records.mjs';
+import { RunRecord, sha256 } from './records.mjs';
+import { askApproval, assertLiveAllowed } from './safety.mjs';
 import { bannedWords, checkRewrite, rewrite } from './rewrite.mjs';
-import { createTextInput, withTextInput } from './text-input.mjs';
-import { browserEnv, profileDir, runWithPlaywright } from './browser.mjs';
-import { evaluate, screenshot, waitFor } from '../../tools/linkedin-core.mjs';
 
 const cfg = await loadConfig();
 const spec = await readFile(join(ROOT, cfg.rewrite.specPath), 'utf8');
@@ -26,12 +22,7 @@ function fake(texts, verdicts = []) {
 
 test('config refuses unknown keys', () => {
   assert.throws(() => validateConfig({ ...cfg, extra: 1 }), /unknown \[extra\]/);
-  assert.throws(() => validateConfig({ ...cfg, browser: { ...cfg.browser, typo: 1 } }), /typo/);
-});
-
-test('reserved modules are skipped, and enabling one stops the run', () => {
-  assert.match(reservedStatus(cfg.reserved, 'M05_interaction'), /^skipped/);
-  assert.throws(() => reservedStatus({ M04_browser_configuration: { enabled: true } }, 'M04_browser_configuration'), /no implementation/);
+  assert.throws(() => validateConfig({ ...cfg, rewrite: { ...cfg.rewrite, typo: 1 } }), /typo/);
 });
 
 test('ban list is read from HUMANIZE.md', () => {
@@ -70,58 +61,16 @@ test('records keep both texts, step status, and detect edits', async () => {
   await assert.rejects(again.getText('02-openai'), /edited after/);
 });
 
-test('text input: text and keys go to the adapter, the rest does not, bad adapters stop the run', async () => {
-  const sent = []; const got = [];
-  const mock = { insertText: async (t) => { got.push(t); }, keyDown: async (k) => { got.push(`${k} down`); }, keyUp: async (k) => { got.push(`${k} up`); } };
-  const page = withTextInput(async (m) => { sent.push(m); return { ok: 1 }; }, createTextInput({ adapter: 'x' }, null, { x: () => mock }));
-  await page('Input.insertText', { text: 'a 💠' });
-  for (const type of ['keyDown', 'rawKeyDown', 'keyUp']) await page('Input.dispatchKeyEvent', { type, key: 'Enter' });
-  assert.deepEqual(await page('Runtime.evaluate'), { ok: 1 });
-  assert.deepEqual(got, ['a 💠', 'Enter down', 'Enter down', 'Enter up']); assert.deepEqual(sent, ['Runtime.evaluate']);
-  assert.throws(() => createTextInput({ adapter: 'toString' }, null), /unknown textInput adapter/);
-  assert.throws(() => createTextInput({ adapter: 'x' }, null, { x: () => ({ insertText() {} }) }), /has no keyDown/);
-  const broken = withTextInput(async () => ({}), { ...mock, insertText: async () => { throw new Error('refused'); } });
-  await assert.rejects(broken('Input.insertText', { text: 'a' }), /refused/);
-});
-
-test('credentials and profile stay out of reach', () => {
-  assert.deepEqual(browserEnv({ OPENAI_API_KEY: 'x', GH_TOKEN: 'x', PATH: '/bin' }), { PATH: '/bin' });
-  assert.throws(() => profileDir({ ...cfg.browser, profileRoot: join(ROOT, 'db') }), /out of the repo/);
-  assert.throws(() => profileDir({ ...cfg.browser, profile: '../x' }), /bad browser profile/);
-});
-
-test('Chromium: profile persists, foreign cookies go, permissions and the linkedin-core helpers work', { timeout: 40000 }, async () => {
-  const srv = http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end('<title>t</title><input type=file><p>hello</p><div contenteditable role=textbox></div>'); });
-  await new Promise((r) => { srv.listen(0, '127.0.0.1', r); });
-  const url = `http://127.0.0.1:${srv.address().port}/`;
-  const dir = await tmp();
-  const config = { ...cfg.browser, profileRoot: dir, profile: 't', permissions: { [url.slice(0, -1)]: ['geolocation'] }, cookies: { keepDomains: ['127.0.0.1'] }, network: { proxy: null, offline: false, blockedHosts: ['blocked.test'] } };
-  const run = (fn) => runWithPlaywright({ headless: true }, fn, { config, startUrl: url });
-  const expires = Math.floor(Date.now() / 1000) + 3600;
-  try {
-    await run(async ({ page, client, context }) => {
-      await waitFor(page, "document.body.innerText.includes('hello')", 5000, 'hello');
-      assert.equal(await evaluate(page, "navigator.permissions.query({name:'geolocation'}).then(p=>p.state)", true), 'granted');
-      const input = await page('Runtime.evaluate', { expression: "document.querySelector('input')" });
-      await page('DOM.setFileInputFiles', { objectId: input.result.objectId, files: [join(ROOT, 'package.json')] });
-      assert.equal(await evaluate(page, "document.querySelector('input').files[0].name"), 'package.json');
-      const loaded = client.once('Page.loadEventFired'); await page('Page.navigate', { url }); await loaded;
-      assert.ok(await screenshot(page, dir, 'x'));
-      assert.equal(await evaluate(page, "fetch('http://blocked.test/').then(()=>'open',()=>'blocked')", true), 'blocked');
-      // the line-and-Enter sequence of setComposerCaption, plus the other keys the publisher sends
-      const caption = Array.from({ length: 5 }, () => `${POST}\n\n⚙️ “Kraków” isn't 1.70 / 1.68 & <b>`).join('\n');
-      const key = async (k, down) => { for (const type of [down, 'keyUp']) await page('Input.dispatchKeyEvent', { type, key: k, code: k }); };
-      await evaluate(page, "document.querySelector('[role=textbox]').focus()");
-      for (const [i, line] of caption.split('\n').entries()) { if (i) await key('Enter', 'keyDown'); if (line) await page('Input.insertText', { text: line }); }
-      const lines = await evaluate(page, "(()=>{const e=document.querySelector('[role=textbox]'); return [e.firstChild.textContent, ...[...e.children].map(c=>c.textContent)]})()");
-      assert.deepEqual(lines.map((l) => l.replace(/\u00a0/g, ' ')), caption.split('\n'));
-      for (let i = 0; i < 5; i += 1) { await key('Escape', 'rawKeyDown'); await key('Delete', 'keyDown'); await key('Tab', 'rawKeyDown'); }
-      await evaluate(page, "localStorage.setItem('k','v')");
-      await context.addCookies([{ name: 'mine', value: '1', url, expires }, { name: 'foreign', value: '1', domain: 'example.com', path: '/', expires }]);
-    });
-    await run(async ({ page, context }) => {
-      assert.equal(await evaluate(page, "localStorage.getItem('k')"), 'v');
-      assert.deepEqual((await context.cookies()).map((c) => c.name), ['mine']);
-    });
-  } finally { srv.close(); }
+test('safeguard: ships on, and live needs the switch plus a matching human approval', async () => {
+  const b = { asset_id: 'news:x', caption: GOOD, slot_iso: 'S', source_run: 'r' };
+  const rec = (approval) => async () => ({ data: { asset_id: 'news:x', approval } });
+  const yes = { text_sha256: sha256(GOOD), slot_iso: 'S' };
+  const go = (allowLive, approval, booking = b) => assertLiveAllowed([booking], { safety: { allowLive }, open: rec(approval) });
+  await go(true, yes);
+  for (const off of [false, 'true', 1, undefined]) await assert.rejects(go(off, yes), /safeguard on/);
+  await assert.rejects(go(true, undefined), /not approved/);
+  await assert.rejects(go(true, yes, { ...b, source_run: undefined }), /not approved/);
+  await assert.rejects(go(true, yes, { ...b, caption: 'edited' }), /does not match/);
+  await assert.rejects(go(true, yes, { ...b, slot_iso: 'T' }), /does not match/);
+  await assert.rejects(askApproval({ data: {} }, {}, { text: GOOD }, { stdin: { isTTY: false } }), /needs a person/);
 });

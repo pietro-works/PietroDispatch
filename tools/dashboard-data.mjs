@@ -10,6 +10,7 @@ import { readFile } from 'node:fs/promises';
 import { writeJsonAtomic } from './atomic-json.mjs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { postId } from './post-id.mjs';
 import { loadSlots, loadCalendar, peek } from './slot-engine.mjs';
 
 const TOOLS_DIR = dirname(fileURLToPath(import.meta.url));
@@ -32,6 +33,7 @@ export async function buildDashboard(limit = 60) {
     const b = booking.get(a.asset_id);
     return {
       asset_id: a.asset_id,
+      post_id: postId(a.asset_id),
       type: a.type,
       kind: a.kind,
       manual_only: Boolean(a.manual_only),
