@@ -1,15 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig, validateConfig, ROOT } from './config.mjs';
 import { RunRecord, sha256 } from './records.mjs';
 import { askApproval, assertLiveAllowed } from './safety.mjs';
-import { bannedWords, checkRewrite, rewrite } from './rewrite.mjs';
+import { bannedWords, checkRewrite, loadSpec, rewrite } from './rewrite.mjs';
 
 const cfg = await loadConfig();
-const spec = await readFile(join(ROOT, cfg.rewrite.specPath), 'utf8');
+const spec = await loadSpec(cfg.rewrite);
 const POST = '💠 Coca-Cola scored 5.9 stars in 2026.\n\n⚡ Trucks did it.\n\n#PietroWorks';
 const GOOD = '💠 In 2026 Coca-Cola got 5.9 stars.\n\n⚡ Credit the trucks.\n\n#PietroWorks';
 const tmp = () => mkdtemp(join(tmpdir(), 'social-'));
@@ -23,6 +25,16 @@ function fake(texts, verdicts = []) {
 test('config refuses unknown keys', () => {
   assert.throws(() => validateConfig({ ...cfg, extra: 1 }), /unknown \[extra\]/);
   assert.throws(() => validateConfig({ ...cfg, rewrite: { ...cfg.rewrite, typo: 1 } }), /typo/);
+});
+
+test('the additional instructions are part of the spec', () => {
+  assert.match(spec, /MASTER HUMANIZATION PROMPT[\s\S]*additional instructions[\s\S]*Take a position that has a cost/);
+});
+
+const SYNC = join(ROOT, '..', 'humanize-md', 'sync.sh');
+test('the HUMANIZE files match their source repo', { skip: !existsSync(SYNC) && 'source repo not on this machine' }, () => {
+  const r = spawnSync(SYNC, ['--check'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}edit HUMANIZE in the humanize.md repo, then run its sync.sh`);
 });
 
 test('ban list is read from HUMANIZE.md', () => {

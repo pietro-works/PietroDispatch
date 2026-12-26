@@ -1,6 +1,6 @@
 /**
- * M02. Second editorial pass through the OpenAI API. The whole HUMANIZE.md is the instruction
- * text, sent verbatim. A rewrite that drops a figure, a link or a hashtag, or breaks a hard rule
+ * M02. Second editorial pass through the OpenAI API. HUMANIZE.md and HUMANIZE-ADDITIONAL.md are the
+ * instruction text, sent verbatim and together: the model cannot open the second file by itself. A rewrite that drops a figure, a link or a hashtag, or breaks a hard rule
  * of the spec, goes back with the problems listed; after maxAttempts it fails and nothing ships.
  */
 import { readFile } from 'node:fs/promises';
@@ -10,6 +10,12 @@ import { ROOT } from './config.mjs';
 import { sha256 } from './records.mjs';
 
 const MARKERS = ['💠', '⚡', '⚙', '🧠'];
+
+/** The whole instruction text: the regular spec, then the additional instructions. */
+export async function loadSpec(cfg) {
+  const [regular, additional] = await Promise.all([cfg.specPath, cfg.additionalPath].map((p) => readFile(resolve(ROOT, p), 'utf8')));
+  return `${regular.trimEnd()}\n\n---\n\n${additional}`;
+}
 
 /** The spec's own ban list. Entries with a qualifier, "landscape (metaphorical)", need judgement and stay with the model. */
 export function bannedWords(spec) {
@@ -68,7 +74,7 @@ async function factCheck(client, cfg, original, text) {
 
 export async function rewrite(original, cfg, { client, log = () => {} } = {}) {
   const api = client || new OpenAI();   // reads OPENAI_API_KEY; the browser process never receives it
-  const spec = await readFile(resolve(ROOT, cfg.specPath), 'utf8');
+  const spec = await loadSpec(cfg);
   const base = `${CONTRACT}\n\n<post>\n${original}\n</post>`;
   const attempts = []; let input = base;
   for (let n = 1; n <= cfg.maxAttempts; n += 1) {

@@ -150,6 +150,7 @@ pietro-dispatch/
   prompts/
     PIETRO_WORKS_VOICE.MD     the brand voice spec
     HUMANIZE.md               the anti-machine-tell pass
+    HUMANIZE-ADDITIONAL.md    extra rules on top of it
     curation.md  generation.md          dispatch: pick and write the stories
     slides-curation.md  slides-generation.md   sliders: pick and design the deck
     article-generation.md     article: write the cover

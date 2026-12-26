@@ -7,7 +7,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 export const ROOT = resolve(HERE, '..', '..');
 const SHAPE = {
   safety: ['allowLive'],
-  rewrite: ['model', 'factCheckModel', 'factCheck', 'specPath', 'maxAttempts', 'maxChars', 'timeoutMs'],
+  rewrite: ['model', 'factCheckModel', 'factCheck', 'specPath', 'additionalPath', 'maxAttempts', 'maxChars', 'timeoutMs'],
 };
 
 function exactKeys(obj, keys, where) {
