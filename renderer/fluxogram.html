@@ -263,7 +263,7 @@ renderFluxo(window.__FLUXO || DEFAULT);
   var BG_COUNT = 20;
   // shared background library (bg-db). REL feeds the live preview + PNG export from this
   // file's location; ABS is what exported specs carry (fluxogram.mjs inlines it as a data URL
-  // at render time). Archived specs still point at the June 30 queue folder, which stays.
+  // at render time).
   // PACS0011 — Studio serves this folder only through its /assets/bg-db/ mount — AGENTS.md (known sites, not exhaustive)
   var BG_DB_REL = '../../../assets/bg-db/';
   var BG_DB_ABS = '/Users/pietro/mydrive/pietro-works-env/assets/bg-db/';
@@ -618,7 +618,7 @@ renderFluxo(window.__FLUXO || DEFAULT);
   loadInput.addEventListener('change',function(e){
     var f=e.target.files&&e.target.files[0]; loadInput.value=''; if(!f)return;
     var r=new FileReader();
-    r.onload=function(){ try{importSpec(JSON.parse(r.result));toast('loaded '+f.name);}catch(err){toast('could not read spec: '+err.message);} };
+    r.onload=function(){ try{importSpec(JSON.parse(r.result));toast(S.bgKind==='custom'&&!/^(data:|https?:|\/)/.test(S.bgUrl)?'loaded, but pick the background again: '+S.bgUrl:'loaded '+f.name);}catch(err){toast('could not read spec: '+err.message);} };
     r.readAsText(f);
   });
   bar.appendChild(loadInput);

@@ -281,11 +281,11 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': MIME[extname(rel)] || 'application/octet-stream', 'Content-Length': info.size, 'Cache-Control': 'no-store' });
       return createReadStream(ALIASES[rel]).pipe(res);
     }
-    if (DENY.some((re) => re.test(rel))) { res.writeHead(403); return res.end(); }
     let base = ROOT, sub = rel;
     for (const m of MOUNTS) if (rel.startsWith(m.prefix)) { base = m.root; sub = `/${rel.slice(m.prefix.length)}`; break; }
     const file = resolve(base, `.${sub}`);
-    if (!file.startsWith(base)) { res.writeHead(403); return res.end(); }
+    // Judge the file the URL really reaches, not its spelling: /x%2f..%2fdb/, //db/ and /DB/ all open db/ on this disk.
+    if (!file.startsWith(`${base}/`) || (base === ROOT && DENY.some((re) => re.test(file.slice(ROOT.length).toLowerCase())))) { res.writeHead(403); return res.end(); }
     const info = await stat(file).catch(() => null);
     if (!info || !info.isFile()) { res.writeHead(404); return res.end(); }
     const ext = extname(file).toLowerCase();

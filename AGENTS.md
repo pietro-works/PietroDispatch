@@ -65,7 +65,7 @@ PACS0004:
   fails_silently: "a deck's raw backgrounds exist only in staging, so reusing or wiping that folder loses them for good and the deck can never be re-rendered; discovered only when someone tries"
   justification: "GPT Image 2 cannot reproduce a background identically, so a background that reaches only staging is a single-copy artifact whose absence no check ever reports"
   kind: "convention"
-  notes: "A raw generative source (bg-*.png, or a fluxogram/tutorial render spec) must be delivered into the queue folder AND archived into dispatch-posts. writeBg additionally snapshots an existing bg to bg-<id>.old-<stamp>.png before rewrite; --force overwrites in place. deliver.mjs and Studio's renders keep a replaced background the same way (putFile), and deliver refuses an article or tutorial whose raw background is not staged (needs in post-types.mjs). Which backgrounds are delivered and archived is the staging and files lists in post-types.mjs."
+  notes: "A raw generative source (bg-*.png, or a fluxogram/tutorial render spec) must be delivered into the queue folder AND archived into dispatch-posts. writeBg additionally snapshots an existing bg to bg-<id>.old-<stamp>.png before rewrite; --force overwrites in place. deliver.mjs and Studio's renders keep a replaced background the same way (putFile), and deliver refuses an article or tutorial whose raw background is not staged (needs in post-types.mjs). Which backgrounds are delivered and archived is the staging and files lists in post-types.mjs. The archive renames images, so since 2026-12-26 archiveOne rewrites bg, bgTop, bgBot and img in the archived spec to the archived names, and a tutorial's step images are archived too; a new image field in a spec must be added to archivedSpec."
 
 PACS0005:
   anchor: "tools/atomic-json.mjs:writeJsonAtomic"
@@ -170,7 +170,7 @@ PACS0011:
   fails_silently: "the fluxogram editor's background picker shows blank tiles and exports a PNG on plain navy, while the page and the export report success; only the 404s in the network log show it"
   justification: "the editor names the library by a relative URL and Studio serves it through a separate mount, so moving the folder or dropping the mount breaks only the picture; it shipped blank that way until 2026-07-21"
   kind: "convention"
-  notes: "The library is pietro-works-env/assets/bg-db (bg-01..20.png, prompts.json) since 2026-12-26, copied from queue/Pietro Dispatch/2026-06-30/bg-db. Keep that old folder: delivered and archived fluxogram specs hold absolute paths into it, and those files are never rewritten."
+  notes: "The library is pietro-works-env/assets/bg-db (bg-01..20.png, prompts.json) since 2026-12-26, copied from queue/Pietro Dispatch/2026-06-30/bg-db. The same day every staged, delivered and archived fluxogram spec was repointed to it, so nothing reads the old folder. Specs hold absolute paths: moving the library again means repointing them too, in work/, queue/Pietro Fluxograms and dispatch-posts."
 ```
 
 Numbering: `0001` to `0099` are code-enforced invariants and carry a `PACS####` tag at the anchor; `0100`+ are process rules that live in prose with no anchor. Append-only: never reuse or renumber, and retire a dead entry with `retired: true` rather than deleting it. Run `pacs check` to verify registry health.

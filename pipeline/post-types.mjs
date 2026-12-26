@@ -61,6 +61,7 @@ export const POST_TYPES = [
     marker: /^tutorial\.png$/, primary: 'tutorial.png', archivePrefix: 'tutorial', needs: ['bg.png'],
     files: [
       ['tutorial.png', 'tutorial-{n}.png'], [/^bg\.png$/, 'bg-tutorial-{n}.png'],
+      [/^(?!bg\.|tutorial\.)([\w-]+)\.png$/, 'tutorial-{n}-$1.png'],   // the step images the spec names
       ['spec.json', 'tutorial-{n}.json'], ['caption.txt', 'caption-tutorial-{n}.txt'],
     ],
     staging: [[/^(tutorial\.png|spec\.json|caption\.txt|meta\.json|[\w-]+\.png)$/, '$1']],   // the step images sit beside the spec

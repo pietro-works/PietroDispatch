@@ -21,7 +21,7 @@
  *     <delivery-folder> = a news candidate-NN-slug/ dir, a slides or article <date>-slug/ dir (same shape for fluxogram and tutorial).
  *   Type is auto-detected from the folder contents when not given.
  */
-import { readdir, readFile, copyFile, mkdir, open, rm } from 'node:fs/promises';
+import { readdir, readFile, writeFile, copyFile, mkdir, open, rm } from 'node:fs/promises';
 import { realpathSync } from 'node:fs';
 import { join, basename, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -77,6 +77,21 @@ async function readMeta(path) {
   return meta;
 }
 
+/** The archive renames every image, so the archived spec must name them as they are called there, or it cannot be re-rendered. */
+function archivedSpec(text, plan, src) {
+  const renamed = new Map(plan);
+  let spec;
+  try { spec = JSON.parse(text); } catch (e) { throw new Error(`${src} is not valid JSON, not archived: ${e.message}`); }
+  const walk = (o) => {
+    for (const [k, v] of Object.entries(o)) {
+      if (v && typeof v === 'object') walk(v);
+      else if (/^(bg|bgTop|bgBot|img)$/.test(k) && typeof v === 'string' && !/^(\/|data:)/.test(v)) o[k] = renamed.get(basename(v)) || v;
+    }
+  };
+  walk(spec);
+  return `${JSON.stringify(spec, null, 2)}\n`;
+}
+
 /** Copy one delivered folder into the archive. o: { folder, type?, archive?, dryRun? } */
 export async function archiveOne(o) {
   const folder = resolve(o.folder);
@@ -103,7 +118,9 @@ export async function archiveOne(o) {
   console.log(`${basename(folder)} -> ${prefix}-${nnn}${reusing ? ' (update in place)' : ''}`);
   for (const [src, dest] of plan) {
     console.log(`  ${src}  ->  ${dest}`);
-    if (!o.dryRun) await copyFile(join(folder, src), join(archive, dest));
+    if (o.dryRun) continue;
+    if (src === 'spec.json') await writeFile(join(archive, dest), archivedSpec(await readFile(join(folder, src), 'utf8'), plan, src));
+    else await copyFile(join(folder, src), join(archive, dest));
   }
   // Only now: until every file is in, the lock is what keeps this number from being handed out again.
   if (!o.dryRun) await releaseIndex(lock);
