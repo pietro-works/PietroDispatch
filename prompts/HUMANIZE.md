@@ -90,6 +90,6 @@ Then deliver only the final text. Do not explain what you did.
 
 ---
 
-# Indepdent Research by Pietro Impagliazzo
+# Independent Research by Pietro Impagliazzo
 
 ###### https://www.linkedin.com/in/pietro-works | amazing@pietro.works

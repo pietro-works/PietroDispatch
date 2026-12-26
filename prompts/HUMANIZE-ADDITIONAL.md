@@ -29,6 +29,7 @@ Ban meta-commentary openers — phrases that announce the writer's own observati
 
 ## Self-check, on top of the seven in `HUMANIZE.md`
 
+6. At least one situated (not merely external) detail anchors the text. Replaces number 6 there.
 8. No meta-commentary openers ("what's striking is," "what's notable is," "interestingly").
 9. No nominalization: processes are expressed as verbs, not nouns.
 10. The writer has a position. If every paragraph could have been written by someone who doesn't care, revise.

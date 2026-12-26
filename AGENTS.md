@@ -170,7 +170,7 @@ PACS0011:
   fails_silently: "the fluxogram editor's background picker shows blank tiles and exports a PNG on plain navy, while the page and the export report success; only the 404s in the network log show it"
   justification: "the editor names the library by a relative URL and Studio serves it through a separate mount, so moving the folder or dropping the mount breaks only the picture; it shipped blank that way until 2026-07-21"
   kind: "convention"
-  notes: "The library is pietro-works-env/assets/bg-db (bg-01..20.png, prompts.json) since 2026-12-26, copied from queue/Pietro Dispatch/2026-06-30/bg-db. The same day every staged, delivered and archived fluxogram spec was repointed to it, so nothing reads the old folder. Specs hold absolute paths: moving the library again means repointing them too, in work/, queue/Pietro Fluxograms and dispatch-posts."
+  notes: "The library is pietro-works-env/assets/bg-db (bg-01..20.png, prompts.json) since 2026-12-26, copied from queue/Pietro Dispatch/2026-06-30/bg-db. The same day every staged, delivered and archived fluxogram spec was repointed to it, and the old folder was deleted. Specs hold absolute paths: moving the library again means repointing them too, in work/, queue/Pietro Fluxograms and dispatch-posts."
 ```
 
 Numbering: `0001` to `0099` are code-enforced invariants and carry a `PACS####` tag at the anchor; `0100`+ are process rules that live in prose with no anchor. Append-only: never reuse or renumber, and retire a dead entry with `retired: true` rather than deleting it. Run `pacs check` to verify registry health.
