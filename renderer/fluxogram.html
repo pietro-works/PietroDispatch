@@ -134,6 +134,9 @@
   .ed-btn.g{border-color:rgba(57,232,255,.36);}
   .ed-btn.g .grad2{background:linear-gradient(105deg,#39e8ff,#00ff99 52%,#a855f7);-webkit-background-clip:text;background-clip:text;color:transparent;font-weight:600;}
   /* toast */
+  #ed-post{display:none;position:absolute;right:20px;bottom:calc(100% + 10px);width:360px;flex-direction:column;gap:8px;padding:14px;background:#0b1424;border:1px solid rgba(120,200,255,.3);border-radius:12px;}
+  #ed-post.open{display:flex;}
+  #ed-post input,#ed-post textarea{font:13px/1.45 'DM Mono',monospace;color:#eaf3ff;background:#060a12;border:1px solid rgba(120,200,255,.24);border-radius:8px;padding:9px 11px;}
   #ed-toast{position:fixed;left:50%;top:20px;transform:translateX(-50%) translateY(-8px);z-index:500;font-family:'DM Mono',monospace;font-size:12px;color:#eaf3ff;background:rgba(10,17,32,.94);border:1px solid rgba(120,200,255,.3);border-radius:10px;padding:9px 15px;opacity:0;pointer-events:none;transition:.25s;}
   #ed-toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
 </style>
@@ -624,19 +627,24 @@ renderFluxo(window.__FLUXO || DEFAULT);
   bar.appendChild(bbtn('Download .json',downloadJson));
   var pngB=document.createElement('button'); pngB.type='button'; pngB.className='ed-btn g';
   pngB.innerHTML='<span class="grad2">⬇ Download PNG</span>'; pngB.onclick=downloadPng; bar.appendChild(pngB);
-  bar.appendChild(bbtn('Render → posts',function(){
-    toast('rendering to dispatch-posts…');
-    fetch('/api/render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'fluxogram',spec:exportSpec()})})
-      .then(function(r){return r.json();}).then(function(d){toast(d.ok?('wrote '+d.files.join(' + ')):('render failed: '+(d.error||d.log||'').slice(-160)));})
+  // Render goes to work/ with a slug, title and caption, so the post can be reviewed and then delivered
+  var post=el('form',{id:'ed-post'});
+  post.innerHTML='<input name="slug" placeholder="slug, like pick-the-loop" required pattern="[a-z0-9]+(-[a-z0-9]+)*"><input name="title" placeholder="title" required><textarea name="caption" placeholder="caption" rows="7" required></textarea><button class="ed-btn primary">Render for review</button>';
+  post.onsubmit=function(ev){
+    ev.preventDefault(); toast('rendering…');
+    fetch('/api/render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'fluxogram',spec:exportSpec(),slug:post.elements.slug.value,title:post.elements.title.value,caption:post.elements.caption.value})})
+      .then(function(r){return r.json();}).then(function(d){toast(d.ok?('staged in '+d.staged+' · after review: '+d.next):('render failed: '+(d.error||d.log||'').slice(-200)),12000);if(d.ok)post.classList.remove('open');})
       .catch(function(){toast('needs the Studio server — open via Studio.command');});
-  }));
+  };
+  bar.appendChild(post);
+  bar.appendChild(bbtn('Render…',function(){post.classList.toggle('open');}));
   bar.appendChild(bbtn('Reset',function(){freshState();render();closePop();toast('reset to the default pipeline');}));
   document.body.appendChild(bar);
 
   var toastEl=el('div',{id:'ed-toast'}); document.body.appendChild(toastEl);
-  function toast(msg){
+  function toast(msg,ms){
     toastEl.textContent=msg; toastEl.classList.add('show');
-    clearTimeout(toastEl._t); toastEl._t=setTimeout(function(){toastEl.classList.remove('show');},2000);
+    clearTimeout(toastEl._t); toastEl._t=setTimeout(function(){toastEl.classList.remove('show');},ms||2000);
   }
 
   document.addEventListener('mousedown',function(e){

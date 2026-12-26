@@ -15,9 +15,11 @@
  * Dry-run by default. --apply writes meta.json via tmp+rename, keeping every other field.
  */
 import { createHash } from 'node:crypto';
-import { readdir, readFile, writeFile, rename, stat } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writeJsonAtomic } from '../tools/atomic-json.mjs';
+import { POST_TYPES } from './post-types.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ENV = resolve(HERE, '..', '..', '..');
@@ -26,14 +28,7 @@ const QUEUE = resolve(arg('--queue', join(ENV, 'queue')));
 const ARCHIVE = resolve(arg('--archive', join(ENV, 'dispatch-posts')));
 const APPLY = process.argv.includes('--apply');
 
-// type -> where its deliveries live, which file identifies one, and its archived name pattern
-const TYPES = [
-  { type: 'news', root: 'Pietro Dispatch', depth: 2, primary: 'post-1.png', archived: /^news-(\d{3})\.png$/ },
-  { type: 'slides', root: 'Pietro Slides', depth: 1, primary: 'slides.pdf', archived: /^slides-(\d{3})\.pdf$/ },
-  { type: 'fluxo', root: 'Pietro Fluxograms', depth: 1, primary: 'fluxogram.png', archived: /^pietro-fluxo-(\d{3})\.png$/ },
-  { type: 'tutorial', root: 'Pietro Tutorials', depth: 1, primary: 'tutorial.png', archived: /^tutorial-(\d{3})\.png$/ },
-  { type: 'article', root: 'Pietro Articles', depth: 1, primary: 'banner-1.png', archived: /^article-(\d{3})\.png$/ },
-];
+const TYPES = POST_TYPES.map((t) => ({ type: t.id, root: t.queueDir, depth: t.depth, primary: t.primary, archived: new RegExp(`^${t.archivePrefix}-(\\d{3})\\.${t.primary.split('.').pop()}$`) }));
 
 const sha = async (p) => createHash('sha256').update(await readFile(p)).digest('hex');
 const isDir = async (p) => (await stat(p).catch(() => null))?.isDirectory() ?? false;
@@ -60,7 +55,14 @@ async function main() {
       const h = await sha(join(ARCHIVE, n));
       byHash.set(h, [...(byHash.get(h) || []), Number(m[1])]);
     }
-    for (const dir of await deliveries(join(QUEUE, t.root), t.depth)) {
+    const dirs = await deliveries(join(QUEUE, t.root), t.depth);
+    // One number, one folder: two deliveries can share an identical image, and archiving the second would overwrite the first.
+    const held = new Map();
+    for (const dir of dirs) {
+      const n = JSON.parse(await readFile(join(dir, 'meta.json'), 'utf8').catch((e) => { if (e.code === 'ENOENT') return '{}'; throw e; })).number;
+      if (n != null) held.set(Number(n), dir);
+    }
+    for (const dir of dirs) {
       const metaPath = join(dir, 'meta.json');
       const primary = join(dir, t.primary);
       if (!await isFile(primary)) continue;
@@ -70,13 +72,11 @@ async function main() {
       const hits = byHash.get(await sha(primary)) || [];
       if (hits.length === 0) { totals.unarchived += 1; console.log(`not archived   ${t.type} ${dir}`); continue; }
       if (hits.length > 1) { totals.ambiguous += 1; console.log(`AMBIGUOUS      ${t.type} ${dir} -> ${hits.join(', ')}`); continue; }
+      if (held.has(hits[0])) { totals.ambiguous += 1; console.log(`AMBIGUOUS      ${t.type} ${dir} -> ${hits[0]} already belongs to ${held.get(hits[0])}`); continue; }
+      held.set(hits[0], dir);
       totals.stamped += 1;
       console.log(`${APPLY ? 'stamped' : 'would stamp'}    ${t.type} #${String(hits[0]).padStart(3, '0')} ${dir}`);
-      if (APPLY) {
-        const tmp = `${metaPath}.tmp-${process.pid}`;
-        await writeFile(tmp, `${JSON.stringify({ ...meta, number: hits[0] }, null, 2)}\n`);
-        await rename(tmp, metaPath);
-      }
+      if (APPLY) await writeJsonAtomic(metaPath, { ...meta, number: hits[0] });
     }
   }
   console.log(`${APPLY ? 'applied' : 'dry-run'}: ${JSON.stringify(totals)}`);

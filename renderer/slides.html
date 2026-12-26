@@ -105,6 +105,9 @@
   #sed-bar::before{content:'';position:absolute;top:5px;left:50%;transform:translateX(-50%);width:44px;height:3px;border-radius:2px;background:rgba(159,176,208,.4);}
   #sed-bar .brand{font-family:'DM Mono',monospace;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#fff;margin-right:auto;white-space:nowrap;}
   #sed-bar .brand sup{color:var(--cyan);font-size:.6em;text-transform:none;}
+  #sed-post{display:none;position:absolute;right:20px;bottom:calc(100% + 10px);width:360px;flex-direction:column;gap:8px;padding:14px;background:#0b1424;border:1px solid rgba(120,200,255,.3);border-radius:12px;}
+  #sed-post.open{display:flex;}
+  #sed-post input,#sed-post textarea{font:13px/1.45 'DM Mono',monospace;color:#eaf3ff;background:#060a12;border:1px solid rgba(120,200,255,.24);border-radius:8px;padding:9px 11px;}
   .sed-btn{display:inline-flex;align-items:center;gap:6px;font-family:'DM Mono',monospace;font-size:12px;letter-spacing:.04em;font-weight:500;
     border:1px solid rgba(120,200,255,.3);background:transparent;color:#9fb0d0;border-radius:10px;
     padding:10px 16px;cursor:pointer;transition:.12s;white-space:nowrap;}
@@ -483,18 +486,23 @@ const SAMPLE={topic:'IN_THE_LOOP.MD',slides:[
   bar.appendChild(bbtn('Load .json',function(){loadInput.click();}));
   bar.appendChild(bbtn('Copy JSON',copyJson,'primary'));
   bar.appendChild(bbtn('Download .json',downloadJson));
-  bar.appendChild(bbtn('Render → posts',function(){
-    toast('rendering deck to dispatch-posts…');
-    fetch('/api/render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'slides',spec:D})})
-      .then(function(r){return r.json();}).then(function(d){toast(d.ok?('wrote '+d.files.join(' + ')):('render failed: '+(d.error||d.log||'').slice(-160)));})
+  // Render goes to work/ with a slug, title and caption, so the deck can be reviewed and then delivered
+  var post=document.createElement('form');post.id='sed-post';
+  post.innerHTML='<input name="slug" placeholder="slug, like fail-loud" required pattern="[a-z0-9]+(-[a-z0-9]+)*"><input name="title" placeholder="title" required><textarea name="caption" placeholder="caption" rows="7" required></textarea><button class="sed-btn primary">Render for review</button>';
+  post.onsubmit=function(ev){
+    ev.preventDefault(); toast('rendering deck…');
+    fetch('/api/render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'slides',spec:D,slug:post.elements.slug.value,title:post.elements.title.value,caption:post.elements.caption.value})})
+      .then(function(r){return r.json();}).then(function(d){toast(d.ok?('staged in '+d.staged+' · after review: '+d.next):('render failed: '+(d.error||d.log||'').slice(-200)),12000);if(d.ok)post.classList.remove('open');})
       .catch(function(){toast('needs the Studio server — open via Studio.command');});
-  }));
+  };
+  bar.appendChild(post);
+  bar.appendChild(bbtn('Render…',function(){post.classList.toggle('open');}));
   bar.appendChild(bbtn('Reset',function(){D=clone(window.__deck||SAMPLE);buildCells(D.slides.length);fit();render();closePop();toast('reset to the loaded deck');}));
   document.body.appendChild(bar);
 
   var toastEl=document.createElement('div');toastEl.id='sed-toast';document.body.appendChild(toastEl);
-  function toast(m){toastEl.textContent=m;toastEl.classList.add('show');
-    clearTimeout(toastEl._t);toastEl._t=setTimeout(function(){toastEl.classList.remove('show');},2200);}
+  function toast(m,ms){toastEl.textContent=m;toastEl.classList.add('show');
+    clearTimeout(toastEl._t);toastEl._t=setTimeout(function(){toastEl.classList.remove('show');},ms||2200);}
 
   function deckJson(){return JSON.stringify(D,null,2);}
   function copyJson(){

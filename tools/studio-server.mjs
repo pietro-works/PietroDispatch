@@ -10,7 +10,7 @@
  *   POST /api/refresh           re-run scan-assets.mjs, then return fresh data
  *   POST /api/plan              save week placements to db/plan.json (slots computed server-side)
  *   POST /api/schedule          save plan, then spawn publish.mjs apply-plan (LinkedIn Chrome)
- *   POST /api/render            render a fluxogram / slides / tutorial spec into dispatch-posts
+ *   POST /api/render            { kind, spec, slug, title, caption }: render a fluxogram or slides into work/, ready for review and `npm run deliver`
  *   POST /api/post              { post_id }: post it right now, same as `npm run dispatch -- <post_id> --override`
  *   GET  /api/run               status + log of the current/last schedule run
  *
@@ -18,15 +18,15 @@
  * slot_iso is derived here with the same DST-safe conversion the slot engine uses.
  */
 import { createServer } from 'node:http';
-import { readFile, writeFile, stat, mkdir, readdir, mkdtemp, copyFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, writeFile, stat, mkdir, readdir, realpath, rm } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { loadSlots, loadCalendar, zonedLocalToUtcIso } from './slot-engine.mjs';
 import { buildDashboard } from './dashboard-data.mjs';
-import { claimIndex, releaseIndex } from '../pipeline/archive-to-dispatch-posts.mjs';
+import { putFile } from '../pipeline/deliver.mjs';
+import { postType } from '../pipeline/post-types.mjs';
 import { writeJsonAtomic } from './atomic-json.mjs';
 import { findPost } from './post-id.mjs';
 import { loadConfig } from '../pipeline/social/config.mjs';
@@ -64,57 +64,79 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
 
 const run = { proc: null, log: '', exitCode: null, startedAt: null };
 
-// ---- render-to-dispatch-posts: each kind continues its existing numbered series ----
-const ARCHIVE_DIR = resolve(ROOT, '..', '..', 'dispatch-posts');
+// ---- render from the editors ----
+// A render is staged, never delivered: work/<kind>-<DATE>-<slug>/ is what a skill run leaves behind, so it
+// goes through the same review gates and the same `npm run deliver`. A slug that is already staged is
+// updated in its own folder, which is how a delivered post gets fixed in place.
+const ENV_DIR = resolve(ROOT, '..', '..');
+const WORK_DIR = join(ROOT, 'work');
 const RENDER_KINDS = {
-  fluxogram: { prefix: 'pietro-fluxo', ext: 'png' },
-  slides:    { prefix: 'slides',       ext: 'pdf' },
-  tutorial:  { prefix: 'tutorial',     ext: 'png' },
+  fluxogram: { spec: 'spec.json', args: (dir) => [join(ROOT, 'renderer', 'fluxogram.mjs'), '--data', join(dir, 'spec.json'), '--out', join(dir, 'fluxogram.png'), '--format', 'png', '--width', '2400'] },
+  slides: { spec: 'slides.json', args: (dir) => [join(ROOT, 'renderer', 'slides.mjs'), '--deck', join(dir, 'slides.json'), '--root', dir, '--out', join(dir, 'slides'), '--pdf', join(dir, 'slides.pdf'), '--check-fit'] },
 };
 let renderBusy = false;
-// PACS0003 — numbering is claimed through the archive script's single authority (claimIndex),
-// not a second local scan-max, so a Studio render and a CLI archive can't mint the same NNN — AGENTS.md (known sites, not exhaustive)
-async function renderKind(kind, spec) {
-  const k = RENDER_KINDS[kind];
-  if (!k) throw new Error('unsupported kind — news, article and quote render through their CLI drivers');
-  const { nnn, lock } = await claimIndex(ARCHIVE_DIR, k.prefix);
-  const name = `${k.prefix}-${nnn}`;
-  try {
-  const tmp = await mkdtemp(join(tmpdir(), 'pw-render-'));
-  const specPath = join(tmp, 'spec.json');
-  await writeFile(specPath, `${JSON.stringify(spec, null, 2)}\n`);
-  let log = '';
-  const runOne = (args) => new Promise((res) => {
-    const p = spawn(process.execPath, args, { cwd: ROOT });
-    const eat = (c) => { log += c.toString(); };
-    p.stdout.on('data', eat); p.stderr.on('data', eat);
-    p.on('close', (code) => res(code));
-  });
-  const R = join(ROOT, 'renderer');
-  const files = [];
-  let code = 1;
+
+/** One background as { rel, buf }, read and checked but not written yet. */
+async function loadBackground(value, dir, name, label, pngOnly) {
+  if (typeof value !== 'string' || !value) throw new Error(`${label} has a placeholder background; load a deck with real ones`);
+  const data = /^data:image\/(png|jpe?g);base64,(.+)$/s.exec(value);
+  let buf; let ext;
+  if (data) { ext = data[1] === 'png' ? 'png' : 'jpg'; buf = Buffer.from(data[2], 'base64'); }
+  else {
+    const path = value.startsWith('/queue/') ? join(ENV_DIR, decodeURIComponent(value)) : resolve(dir, value);
+    const real = await realpath(path).catch(() => { throw new Error(`${label}: background not found: ${value}`); });
+    ext = extname(real).slice(1).toLowerCase().replace('jpeg', 'jpg');
+    if (!real.startsWith(`${await realpath(ENV_DIR)}/`) || !['png', 'jpg'].includes(ext)) throw new Error(`${label}: background must be a PNG or JPG inside pietro-works-env`);
+    buf = await readFile(real);
+  }
+  if (pngOnly && ext === 'jpg') { buf = await (await import('sharp')).default(buf).png().toBuffer(); ext = 'png'; }   // a deck's backgrounds are delivered as PNG only
+  return { rel: `${name}.${ext}`, buf };
+}
+
+async function renderKind({ kind, spec, slug, title, caption }) {
+  const k = Object.hasOwn(RENDER_KINDS, kind) && RENDER_KINDS[kind];
+  if (!k) throw new Error('only fluxogram and slides render from Studio; the other types use their own drivers');
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug || '')) throw new Error('the slug needs lowercase words joined by dashes, like pick-the-loop');
+  if (!String(title || '').trim()) throw new Error('the post needs a title');
+  if (!String(caption || '').trim()) throw new Error('the post needs a caption');
+  // The slug is the post: staged or delivered before, it keeps its dated folder, so a fix never becomes a second post.
+  const type = postType(kind);
+  const mine = new RegExp(`^(\\d{4}-\\d{2}-\\d{2})-${slug}$`);
+  const names = async (dir) => (await readdir(dir).catch((e) => { if (e.code === 'ENOENT') return []; throw e; }));
+  const dates = [...(await names(WORK_DIR)).filter((n) => n.startsWith(`${kind}-`)).map((n) => n.slice(kind.length + 1)), ...await names(join(ENV_DIR, 'queue', type.queueDir))].map((n) => mine.exec(n)?.[1]).filter(Boolean).sort();
+  const name = `${kind}-${dates.pop() || new Date().toLocaleDateString('sv-SE', { timeZone: (await loadSlots()).timezone })}-${slug}`;
+  const dir = join(WORK_DIR, name);
+  // Read and check every background before the first write: a refused render must leave the staged post as it was.
+  const bgs = [];
   if (kind === 'fluxogram') {
-    const out = join(ARCHIVE_DIR, `${name}.png`);
-    code = await runOne([join(R, 'fluxogram.mjs'), '--data', specPath, '--out', out, '--format', 'png', '--width', '2400']);
-    if (code === 0) files.push(`${name}.png`);
-  } else if (kind === 'tutorial') {
-    const out = join(ARCHIVE_DIR, `${name}.png`);
-    code = await runOne([join(R, 'tutorial.mjs'), '--spec', specPath, '--root', R, '--out', out]);
-    if (code === 0) files.push(`${name}.png`);
-  } else if (kind === 'slides') {
-    const outDir = join(tmp, 'out');
-    const pdf = join(ARCHIVE_DIR, `${name}.pdf`);
-    code = await runOne([join(R, 'slides.mjs'), '--deck', specPath, '--root', tmp, '--out', outDir, '--pdf', pdf]);
-    if (code === 0) {
-      files.push(`${name}.pdf`);
-      // cover = the FIRST slide in the deck (the top-left card in the editor), not a hardcoded id
-      const coverId = (spec.slides && spec.slides[0] && spec.slides[0].id) || '01';
-      await copyFile(join(outDir, `post-${coverId}.png`), join(ARCHIVE_DIR, `${name}.png`)).then(() => files.push(`${name}.png`)).catch(() => {});
+    if (spec.bgUrl || spec.bg) { const b = await loadBackground(spec.bgUrl || spec.bg, dir, 'bg', 'the fluxogram'); bgs.push(b); spec.bg = b.rel; delete spec.bgUrl; }
+  } else {
+    if (!spec.slides?.length) throw new Error('the deck has no slides');
+    for (const s of spec.slides) {
+      if (!/^[\w-]+$/.test(s.id || '')) throw new Error('every slide needs a plain id, like 01');
+      const parts = s.type === 'C' ? [['bgTop', 'a'], ['bgBot', 'b']] : [['bg', '']];
+      for (const [key, suffix] of parts) { const b = await loadBackground(s[key], dir, `backgrounds/bg-${s.id}${suffix}`, `slide ${s.id}`, true); bgs.push(b); s[key] = b.rel; }
     }
   }
-  if (code === 0) { await copyFile(specPath, join(ARCHIVE_DIR, `${name}.json`)); files.push(`${name}.json`); }
-  return { ok: code === 0, name, files, log: log.slice(-4000) };
-  } finally { await releaseIndex(lock); }
+  await mkdir(dir, { recursive: true });
+  // No finished image until this render succeeds, so a failed one cannot be delivered with the old picture.
+  const finished = join(dir, type.primary);
+  await rm(finished, { force: true });
+  for (const { rel, buf } of bgs) {
+    const tmp = join(dir, `.bg-${process.pid}`);
+    await mkdir(dirname(join(dir, rel)), { recursive: true });
+    await writeFile(tmp, buf);
+    try { await putFile(tmp, join(dir, rel)); } finally { await rm(tmp, { force: true }); }
+  }
+  const metaPath = join(dir, 'meta.json');
+  const meta = JSON.parse(await readFile(metaPath, 'utf8').catch((e) => { if (e.code === 'ENOENT') return '{"sources":[]}'; throw e; }));
+  await writeJsonAtomic(join(dir, k.spec), spec);
+  await writeJsonAtomic(metaPath, { ...meta, slug, title: title.trim() });
+  await writeFile(join(dir, 'caption.txt'), `${caption.trim()}\n`);
+  let log = '';
+  const code = await spawnNode(k.args(dir), (l) => { log += `${l}\n`; });
+  if (code !== 0) await rm(finished, { force: true });
+  return { ok: code === 0, staged: `work/${name}`, next: `npm run deliver -- work/${name}`, log: log.slice(-4000) };
 }
 
 function pad2(n) { return String(n).padStart(2, '0'); }
@@ -239,7 +261,7 @@ const server = createServer(async (req, res) => {
       renderBusy = true;
       try {
         const body = await readBody(req);
-        const out = await renderKind(body.kind, body.spec);
+        const out = await renderKind(body);
         return send(res, out.ok ? 200 : 500, out);
       } catch (e) {
         return send(res, 400, { error: String(e.message || e) });

@@ -10,6 +10,7 @@
     "studio": "node tools/studio-server.mjs",
     "quote": "node renderer/quote.mjs",
     "scan": "node tools/scan-assets.mjs",
+    "deliver": "node pipeline/deliver.mjs",
     "social": "node pipeline/social/run.mjs",
     "test:social": "node --test pipeline/social/social.test.mjs",
     "dispatch": "node tools/dispatch.mjs",
