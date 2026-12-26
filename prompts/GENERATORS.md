@@ -77,7 +77,7 @@ Gaps: editor cannot add, remove, reorder slides or change types; data URL mime i
 
 Output one PNG 2400x822. Command: `node renderer/fluxogram.mjs --data spec.json --out out.png --format png --width 2400`.
 
-Spec: `kick`, `flow` (inline `<b>` is gradient only here and in footR), `footL`, `footR`, `bg` (path resolved against the spec dir; library `queue/Pietro Dispatch/2026-06-30/bg-db/bg-01..20.png` or an own image), `bgPos` (default `43% 30%`), `bgOpacity` (default .5), `cards` (exactly six, one `hero:true` with a `tag`).
+Spec: `kick`, `flow` (inline `<b>` is gradient only here and in footR), `footL`, `footR`, `bg` (path resolved against the spec dir; library `assets/bg-db/bg-01..20.png` or an own image), `bgPos` (default `43% 30%`), `bgOpacity` (default .5), `cards` (exactly six, one `hero:true` with a `tag`).
 
 Card: `num`, `glyph`, `name`, `l1`, `l2` (`<span class="hi">` cyan and `<span class="hg">` green work only inside l1 and l2), `hero`, `tag` (hero only).
 

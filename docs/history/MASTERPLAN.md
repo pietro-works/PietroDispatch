@@ -1,5 +1,7 @@
 # Pietro Dispatch — master plan
 
+> Finished plan, kept for history. Do not follow it: the live system is described in `README.md`, `prompts/GENERATORS.md` and the skills.
+
 A pipeline that runs on odd days of the month and drops a finished folder in Google Drive: three AI-news topics, two post variations each, every variation a 2160×2160 branded card plus a ready-to-post caption. The thinking runs on Anthropic's cloud. The images come from GPT Image 2 on Pietro's OpenAI key. The cards render through Pietro's existing `news.html` template.
 
 This file is written for Claude Code. Read it top to bottom, then follow the build manifest at the end. Wherever it says a file is "in Drive," it means the `pietro.works` folder in Pietro's Google Drive, which you can reach through the connected Google Drive. Copy those into the repo at the paths given. Do not recreate them.

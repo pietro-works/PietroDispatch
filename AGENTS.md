@@ -1,6 +1,6 @@
 # AGENTS.md — pietro-dispatch
 
-Agent-facing index for this repo. Product docs live in `MASTERPLAN.md`; per-module sequences in `.claude/skills/*/SKILL.md`; artifact specs in `prompts/`. This file holds the PACS registry: the load-bearing couplings where one edit forces a matching edit somewhere non-obvious and missing it fails silently. Protocol: [PACS SPEC.md](../PACS/SPEC.md).
+Agent-facing index for this repo. The product overview is `README.md` and the generator map is `prompts/GENERATORS.md`; finished plans are in `docs/history/` and describe how things were, not how they are; per-module sequences in `.claude/skills/*/SKILL.md`; artifact specs in `prompts/`. This file holds the PACS registry: the load-bearing couplings where one edit forces a matching edit somewhere non-obvious and missing it fails silently. Protocol: [PACS SPEC.md](../PACS/SPEC.md).
 
 > **Output signal — read this.** Whenever you consult this registry while producing a response, put `P.A.C.S ✅` on its own line at the very top of that response, before anything else. Only print it when you genuinely consulted the registry for that output; a checkmark you did not earn makes the signal a lie.
 
@@ -157,6 +157,20 @@ PACS0010:
   justification: "the map is prose read by the model at the start of each pipeline, no renderer or test reads it, so nothing fails when a renderer and the map drift apart"
   kind: "convention"
   notes: "prompts/GENERATORS.md is Step 0 of the dispatch, slides, fluxogram, article and tutorial skills. Any change to a driver's spec (renderer/*.mjs), a template's lever (renderer/*.html: glyph map G, connector types, fit gates), or a Studio RENDER_KINDS entry updates GENERATORS.md in the same change. tutorial.mjs hConn, vConn and tf were added 2026-10-28 with the default render verified byte-identical (md5 before and after). Since 2026-12-02 the PDF report system (renderer/pdf-report/) is §8: a new page type or component in its style.css updates COMPONENTS.md or PAGES.md, renders in showcase.html, and updates GENERATORS.md §8 in the same change."
+
+PACS0011:
+  anchor: "renderer/fluxogram.html:BG_DB_REL"
+  sync_with:              # KNOWN sites, not exhaustive — grep for more before you finish
+    - "tools/studio-server.mjs"
+    - "prompts/fluxogram-generation.md"
+    - "prompts/GENERATORS.md"
+    - "PROMPT-DB.md"
+    - ".claude/skills/fluxogram/SKILL.md"
+    - "renderer/pdf-report/BACKGROUNDS.md"
+  fails_silently: "the fluxogram editor's background picker shows blank tiles and exports a PNG on plain navy, while the page and the export report success; only the 404s in the network log show it"
+  justification: "the editor names the library by a relative URL and Studio serves it through a separate mount, so moving the folder or dropping the mount breaks only the picture; it shipped blank that way until 2026-07-21"
+  kind: "convention"
+  notes: "The library is pietro-works-env/assets/bg-db (bg-01..20.png, prompts.json) since 2026-12-26, copied from queue/Pietro Dispatch/2026-06-30/bg-db. Keep that old folder: delivered and archived fluxogram specs hold absolute paths into it, and those files are never rewritten."
 ```
 
 Numbering: `0001` to `0099` are code-enforced invariants and carry a `PACS####` tag at the anchor; `0100`+ are process rules that live in prose with no anchor. Append-only: never reuse or renumber, and retire a dead entry with `retired: true` rather than deleting it. Run `pacs check` to verify registry health.

@@ -1,6 +1,6 @@
 # Backgrounds
 
-Twelve stills from the shared library (`pietro-works-env/queue/Pietro Dispatch/2026-06-30/bg-db/`), saved here as JPEG quality 84 at 1080 square. All follow the brand look: deep navy, cold cyan, one contained amber accent.
+Twelve stills from the shared library (`pietro-works-env/assets/bg-db/`), saved here as JPEG quality 84 at 1080 square. All follow the brand look: deep navy, cold cyan, one contained amber accent.
 
 | File | Subject | Good for |
 |---|---|---|

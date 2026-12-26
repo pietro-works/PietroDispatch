@@ -45,10 +45,11 @@ const MAX_PORT_TRIES = 20;
 const NO_OPEN = process.argv.includes('--no-open');
 
 // sibling mounts: the hub opens generator templates and the fluxogram editor straight
-// from Studio, and /queue/ lets the editor's bg-db + media thumbs resolve over HTTP.
+// from Studio, /queue/ serves the media thumbs and /assets/bg-db/ the editor's background library (PACS0011).
 const MOUNTS = [
   { prefix: '/renderer/', root: resolve(ROOT, 'renderer') },
   { prefix: '/queue/',    root: resolve(ROOT, '..', '..', 'queue') },
+  { prefix: '/assets/bg-db/', root: resolve(ROOT, '..', '..', 'assets', 'bg-db') },
 ];
 
 // single-file aliases: quote.html fetches quotes.tsv beside itself, and the library lives in the quote repo

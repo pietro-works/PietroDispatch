@@ -263,4 +263,4 @@ To flip any editorial prompt to the brand sweep, drop the warm-amber source and 
 Prompts are for new work. When you need a finished frame now, the shared libraries hold pre-rendered backgrounds in this exact grade:
 
 - `pietro-works-env/stack/pietro-context/assets/backgrounds/` — `bg-spectrum-sweep`, `bg-spectrum-corner`, `bg-spectrum-vertical`, `bg-ambient-minimal`, `bg-dot-field` (the brand `[S]` set; `bg-spectrum-sweep` is the hero band).
-- `pietro-works-env/queue/Pietro Dispatch/2026-06-30/bg-db/` — `bg-01.png` to `bg-20.png`, the fluxogram `[E]` steel-and-warm-glow set.
+- `pietro-works-env/assets/bg-db/` — `bg-01.png` to `bg-20.png`, the fluxogram `[E]` steel-and-warm-glow set.

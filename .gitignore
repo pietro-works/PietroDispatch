@@ -6,3 +6,5 @@ renderer/news.tsv
 .claude/launch.json
 .claude/settings.local.json
 db/
+docs/history/OVERSEER-2026-11-12.md
+docs/history/STUDIO-OVERHAUL-2026-07-21.md

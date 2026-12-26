@@ -7,7 +7,7 @@ description: Make one Pietro.works fluxogram: an evergreen concept taught as a w
 
 **Step 0 (always first): read `prompts/GENERATORS.md`** (the capability map of every generator: spec fields, glyphs, connectors, fit gates, gaps). Design the post from the full toolbox, and if another format or lever fits the idea better, say so before building.
 
-You are producing one Pietro.works fluxogram: a durable idea laid out as a wide six-card horizontal flow. Read `MASTERPLAN.md` once for the system. Voice is governed by `prompts/PIETRO_WORKS_VOICE.MD` and `prompts/HUMANIZE.md`. The concept bar is the evergreen scan in `prompts/slides-curation.md` (shared with slides). The spec design and the caption format are `prompts/fluxogram-generation.md`. This file is the sequence and the data contracts.
+You are producing one Pietro.works fluxogram: a durable idea laid out as a wide six-card horizontal flow. Voice is governed by `prompts/PIETRO_WORKS_VOICE.MD` and `prompts/HUMANIZE.md`. The concept bar is the evergreen scan in `prompts/slides-curation.md` (shared with slides). The spec design and the caption format are `prompts/fluxogram-generation.md`. This file is the sequence and the data contracts.
 
 Fluxograms are evergreen, not news, and a single wide PNG, not a carousel or a PDF. The track runs on a schedule: two fluxograms every Thursday at 13:00, the same hour as slides, each a fresh durable idea. It can also be run on demand. Before you start, run `node ../pietro-enterprise/ops/preflight.mjs`. On a red preflight, fix it or stop and report; make nothing. The API key it checks is not needed here. Set `DATE` with `TZ=Europe/Warsaw date +%F`, derive a short kebab `slug` from the concept, and stage under `work/fluxogram-<DATE>-<slug>/`.
 
@@ -21,7 +21,7 @@ Per `prompts/fluxogram-generation.md`, design the spec: `kick`, `flow` (three be
 
 ## Step 3: Stage
 
-Pick a background from `pietro-works-env/queue/Pietro Dispatch/2026-06-30/bg-db/` (`bg-01.png` to `bg-20.png`, cold steel with one warm glow) that no recent fluxogram used, copy it into staging as `bg.png`, set the spec's `bg` to the library file's absolute path (not the staged copy), and tune `bgPos` and `bgOpacity` per the generation doc. Under `work/fluxogram-<DATE>-<slug>/` write:
+Pick a background from `pietro-works-env/assets/bg-db/` (`bg-01.png` to `bg-20.png`, cold steel with one warm glow) that no recent fluxogram used, copy it into staging as `bg.png`, set the spec's `bg` to the library file's absolute path (not the staged copy), and tune `bgPos` and `bgOpacity` per the generation doc. Under `work/fluxogram-<DATE>-<slug>/` write:
 
 - `spec.json`: the `spec` object, the full fluxo spec the renderer consumes.
 - `caption.txt`: the caption, paste-ready.

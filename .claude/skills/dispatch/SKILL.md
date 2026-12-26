@@ -7,7 +7,7 @@ description: Run the daily Pietro Dispatch pipeline. Use when asked to produce t
 
 **Step 0 (always first): read `prompts/GENERATORS.md`** (the capability map of every generator: spec fields, glyphs, connectors, fit gates, gaps). Design the post from the full toolbox, and if another format or lever fits the idea better, say so before building.
 
-You are running one cycle of Pietro Dispatch. Read `MASTERPLAN.md` once if you have not. Voice is governed by `prompts/PIETRO_WORKS_VOICE.MD` and `prompts/HUMANIZE.md`. Curation by `prompts/curation.md`. The artifact spec and the template field mapping by `prompts/generation.md`. Follow those files; this one is the sequence and the data contracts.
+You are running one cycle of Pietro Dispatch. Voice is governed by `prompts/PIETRO_WORKS_VOICE.MD` and `prompts/HUMANIZE.md`. Curation by `prompts/curation.md`. The artifact spec and the template field mapping by `prompts/generation.md`. Follow those files; this one is the sequence and the data contracts.
 
 Before you start: `node ../pietro-enterprise/ops/preflight.mjs`. On a red preflight, fix it or stop and report; make nothing. Set `DATE` with `TZ=Europe/Warsaw date +%F`. All staging lives under `work/news-<DATE>/`. One batch per day
 is the norm. If you deliberately run a second batch the same day (a themed set), stage it under
@@ -40,7 +40,7 @@ Every background follows one fixed look rule: the brand's cool navy and cyan bas
 
 ## Step 5 — Render
 
-Run `node renderer/news.mjs --cards work/news-<DATE>/cards.json --root work/news-<DATE> --out work/news-<DATE>/cards --check-fit`. It renders each card to `post-<id>.png` at 2160 and validates the dimensions. `--check-fit` reads `measureFit()` per card and exits non-zero on any `[fit FAIL]` (headline, summary, or a stray word alone on a line), the same gate slides and article render under. On macOS with Google Chrome installed it runs locally with no setup; the script resolves the binary from `CHROME_BIN` or the usual locations. Only if no Chromium will launch does the render fork from the master plan apply: upload the backgrounds and `cards.json` to the day's Drive folder and hand off to the local render trigger instead of finishing here.
+Run `node renderer/news.mjs --cards work/news-<DATE>/cards.json --root work/news-<DATE> --out work/news-<DATE>/cards --check-fit`. It renders each card to `post-<id>.png` at 2160 and validates the dimensions. `--check-fit` reads `measureFit()` per card and exits non-zero on any `[fit FAIL]` (headline, summary, or a stray word alone on a line), the same gate slides and article render under. On macOS with Google Chrome installed it runs locally with no setup; the script resolves the binary from `CHROME_BIN` or the usual locations. If no Chromium will launch, keep the staging folder, stop and report.
 
 ## Step 6 — Assemble and upload
 

@@ -34,7 +34,7 @@ Exactly one of the six carries `hero: true`. The template renders it wider, with
 
 ## Background
 
-No GPT Image 2 call. Pick one still frame from the shared library at `pietro-works-env/queue/Pietro Dispatch/2026-06-30/bg-db/` (`bg-01.png` to `bg-20.png`), cold steel with one contained warm glow, the same look rule as the feed modules. `bg` is the path (absolute is fine and is what the archived specs use); the renderer inlines it as a data URL. Pick a frame no recent fluxogram used, so the set does not repeat a background. Tune `bgPos` (e.g. `50% 38%`) so the warm accent sits behind the cards without fighting the text, and `bgOpacity` around `0.46` to `0.5` so the scrim keeps the copy legible.
+No GPT Image 2 call. Pick one still frame from the shared library at `pietro-works-env/assets/bg-db/` (`bg-01.png` to `bg-20.png`), cold steel with one contained warm glow, the same look rule as the feed modules. `bg` is the path (absolute is fine and is what the archived specs use); the renderer inlines it as a data URL. Pick a frame no recent fluxogram used, so the set does not repeat a background. Tune `bgPos` (e.g. `50% 38%`) so the warm accent sits behind the cards without fighting the text, and `bgOpacity` around `0.46` to `0.5` so the scrim keeps the copy legible.
 
 ## Caption
 

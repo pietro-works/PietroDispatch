@@ -1,5 +1,7 @@
 # news.html fit patch
 
+> Applied to `renderer/news.html`, kept for history.
+
 Two edits to the copy of `news.html` in `renderer/`. Apply both before rendering anything. They are the size-and-layout half of the text-disposition fix; the text half lives in `generation.md`.
 
 ## Edit 1 — balance the headline lines
