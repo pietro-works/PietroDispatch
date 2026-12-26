@@ -17,13 +17,10 @@
  *
  * Chrome is resolved from --chrome, then CHROME_BIN, then common locations.
  */
-import { createServer } from 'node:http';
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile, access } from 'node:fs/promises';
-import { createReadStream, constants as FS } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, extname, join, resolve, basename } from 'node:path';
-import { spawn } from 'node:child_process';
+import { mkdir, readFile, writeFile, access } from 'node:fs/promises';
+import { dirname, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { launchChrome, startStaticServer } from './lib/chrome.mjs';
 
 const RENDERER_DIR = dirname(fileURLToPath(import.meta.url));
 const OUT_W = 1920;
@@ -61,8 +58,6 @@ function fitVerdict(m) {
   return { ok: !hard, notes };
 }
 
-function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
-
 function escapeHtml(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
@@ -75,90 +70,6 @@ function headlineHtml(headline, highlight) {
     html = html.replace(esc, `<span class="hl">${esc}</span>`);
   }
   return html;
-}
-
-function mimeType(p) {
-  const e = extname(p).toLowerCase();
-  return ({
-    '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
-    '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
-    '.tsv': 'text/tab-separated-values; charset=utf-8', '.png': 'image/png',
-    '.webp': 'image/webp', '.avif': 'image/avif', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
-  })[e] || 'application/octet-stream';
-}
-
-async function startStaticServer(root) {
-  const server = createServer(async (req, res) => {
-    try {
-      const rel = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
-      const path = resolve(root, `.${rel === '/' ? '/article.html' : rel}`);
-      if (!path.startsWith(root)) { res.writeHead(403); res.end('Forbidden'); return; }
-      const info = await stat(path);
-      if (!info.isFile()) throw new Error('not a file');
-      res.writeHead(200, { 'Content-Type': mimeType(path), 'Content-Length': info.size });
-      createReadStream(path).pipe(res);
-    } catch { res.writeHead(404); res.end('Not found'); }
-  });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  return { server, port: server.address().port };
-}
-
-async function exists(p) { try { await access(p, FS.X_OK); return true; } catch { return false; } }
-
-async function resolveChrome(explicit) {
-  if (explicit) return explicit;
-  if (process.env.CHROME_BIN) return process.env.CHROME_BIN;
-  const candidates = [
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    '/usr/bin/google-chrome-stable', '/usr/bin/google-chrome',
-    '/usr/bin/chromium', '/usr/bin/chromium-browser', '/snap/bin/chromium',
-  ];
-  for (const c of candidates) if (await exists(c)) return c;
-  return 'google-chrome'; // last resort, rely on PATH
-}
-
-class Cdp {
-  constructor(wsUrl) {
-    this.ws = new WebSocket(wsUrl); this.id = 1; this.pending = new Map(); this.listeners = new Map();
-    this.ready = new Promise((res, rej) => { this.ws.addEventListener('open', res, { once: true }); this.ws.addEventListener('error', rej, { once: true }); });
-    this.ws.addEventListener('message', (e) => {
-      const m = JSON.parse(e.data);
-      if (m.id && this.pending.has(m.id)) {
-        const { res, rej, timer } = this.pending.get(m.id); clearTimeout(timer); this.pending.delete(m.id);
-        m.error ? rej(new Error(m.error.message)) : res(m.result || {});
-      } else if (m.method && this.listeners.has(m.method)) {
-        for (const l of this.listeners.get(m.method)) l(m);
-      }
-    });
-  }
-  async call(method, params = {}, sessionId) {
-    await this.ready; const id = this.id++; const payload = { id, method, params }; if (sessionId) payload.sessionId = sessionId;
-    const p = new Promise((res, rej) => { const timer = setTimeout(() => { this.pending.delete(id); rej(new Error(`CDP timeout: ${method}`)); }, 60000); this.pending.set(id, { res, rej, timer }); });
-    this.ws.send(JSON.stringify(payload)); return p;
-  }
-  once(method, sessionId) {
-    return new Promise((res) => {
-      const l = (m) => { if (sessionId && m.sessionId !== sessionId) return; const arr = this.listeners.get(method) || []; this.listeners.set(method, arr.filter((x) => x !== l)); res(m.params || {}); };
-      const arr = this.listeners.get(method) || []; arr.push(l); this.listeners.set(method, arr);
-    });
-  }
-}
-
-async function launchChrome(bin) {
-  const userDataDir = await mkdtemp(join(tmpdir(), 'pietro-article-chrome-'));
-  const proc = spawn(bin, [
-    '--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run',
-    '--no-default-browser-check', '--disable-dev-shm-usage',
-    '--remote-debugging-port=0', `--user-data-dir=${userDataDir}`, 'about:blank',
-  ], { stdio: ['ignore', 'ignore', 'pipe'] });
-  let stderr = ''; proc.stderr.on('data', (c) => { stderr += c.toString(); });
-  const portFile = join(userDataDir, 'DevToolsActivePort'); let port = null;
-  for (let i = 0; i < 100; i += 1) {
-    try { port = Number((await readFile(portFile, 'utf8')).split('\n')[0]); break; } catch { await sleep(100); }
-  }
-  if (!port) { proc.kill('SIGKILL'); throw new Error(`Chrome gave no DevTools port. Is "${bin}" a Chrome binary?\n${stderr.slice(0, 500)}`); }
-  const ver = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
-  return { proc, userDataDir, wsUrl: ver.webSocketDebuggerUrl };
 }
 
 // PACS0008 — article.html doubles as an in-browser editor. Its `.dock` is static markup
@@ -180,16 +91,9 @@ async function suppressEditorChrome(page) {
   });
 }
 
-async function newPage(cdp, url) {
-  const { targetId } = await cdp.call('Target.createTarget', { url: 'about:blank' });
-  const { sessionId } = await cdp.call('Target.attachToTarget', { targetId, flatten: true });
-  const page = (m, p = {}) => cdp.call(m, p, sessionId);
-  await page('Page.enable'); await page('Runtime.enable');
+async function newPage(chrome, url) {
   // deviceScaleFactor 1: the 1920x1080 canvas IS the delivery size for article covers
-  await page('Emulation.setDeviceMetricsOverride', { width: OUT_W, height: OUT_H, deviceScaleFactor: 1, mobile: false, scale: 1 });
-  const load = cdp.once('Page.loadEventFired', sessionId);
-  await page('Page.navigate', { url });
-  await load;
+  const page = await chrome.openPage(url, { width: OUT_W, height: OUT_H, deviceScaleFactor: 1, scale: 1 });
   await suppressEditorChrome(page);
   // let the template's own loadTSV settle (it reads the header-only article.tsv) and fonts load
   await page('Runtime.evaluate', { expression: `(async()=>{await document.fonts.ready;await new Promise(r=>setTimeout(r,300));})()`, awaitPromise: true });
@@ -253,15 +157,12 @@ async function main() {
   const stub = join(RENDERER_DIR, 'article.tsv');
   try { await access(stub); } catch { await writeFile(stub, 'id\tcategory\theadline\thighlight\tdeck\tkicker\n'); }
 
-  const bin = await resolveChrome(opts.chrome);
-  const { server, port } = await startStaticServer(RENDERER_DIR);
-  const url = `http://127.0.0.1:${port}/article.html`;
-  const chrome = await launchChrome(bin);
-  const cdp = new Cdp(chrome.wsUrl);
+  const server = await startStaticServer(RENDERER_DIR);
+  const chrome = await launchChrome({ chrome: opts.chrome });
 
   let fitFails = 0;
   try {
-    const page = await newPage(cdp, url);
+    const page = await newPage(chrome, `${server.url}/article.html`);
     for (const banner of banners) {
       const bgBuf = await readFile(join(opts.root, banner.bg));
       const dataUrl = `data:image/png;base64,${bgBuf.toString('base64')}`;
@@ -274,10 +175,8 @@ async function main() {
       if (!v.ok) fitFails += 1;
     }
   } finally {
-    try { await cdp.call('Browser.close'); } catch {}
-    await new Promise((r) => { const t = setTimeout(() => { try { chrome.proc.kill('SIGKILL'); } catch {} r(); }, 3000); chrome.proc.once('exit', () => { clearTimeout(t); r(); }); });
-    await rm(chrome.userDataDir, { recursive: true, force: true });
-    await new Promise((r) => server.close(r));
+    await chrome.close();
+    await server.close();
   }
 
   if (fitFails > 0) {

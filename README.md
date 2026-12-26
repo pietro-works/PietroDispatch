@@ -163,6 +163,7 @@ pietro-dispatch/
     tutorial.html tutorial.mjs    step-by-step tutorial card, 2160 export
     quote.html   quote.mjs        quote card from a quotes.tsv row, 2160 export
     linkedin-banner.dark.html     profile cover, dark (light twin beside it)
+    lib/chrome.mjs            the headless Chrome the card renderers share
     pdf-report/               branded multi-page PDFs: guides, reports, proposals
     fonts/                    self-hosted Clash and DM woff2
     *.png/.webp/.avif/.jpg    render-time brand assets

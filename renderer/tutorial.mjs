@@ -20,13 +20,10 @@
  *   cells: [ { key:"0-0", img:"<path rel to root>", num, name, sub, tf?:{z:1..3, px, py} }, ... ]   // tf = zoom and pan inside the frame; absent = fit
  * }
  */
-import { createServer } from 'node:http';
-import { mkdtemp, readFile, rm, stat, writeFile, access } from 'node:fs/promises';
-import { createReadStream, constants as FS } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, extname, join, resolve, basename } from 'node:path';
-import { spawn } from 'node:child_process';
+import { readFile, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { launchChrome, startStaticServer } from './lib/chrome.mjs';
 
 const TEMPLATE_DIR = dirname(fileURLToPath(import.meta.url));
 const OUT_SIDE = 2160;
@@ -42,52 +39,6 @@ function parseArgs() {
   }
   if (!o.spec || !o.root || !o.out) throw new Error('Required: --spec, --root, --out');
   return o;
-}
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-function mimeType(p) { const e = extname(p).toLowerCase(); return ({ '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.avif': 'image/avif', '.woff2': 'font/woff2', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' })[e] || 'application/octet-stream'; }
-async function startStaticServer(root) {
-  const server = createServer(async (req, res) => { try {
-    const rel = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
-    const path = resolve(root, `.${rel === '/' ? '/tutorial.html' : rel}`);
-    if (!path.startsWith(root)) { res.writeHead(403); res.end(); return; }
-    const info = await stat(path); if (!info.isFile()) throw new Error('nf');
-    res.writeHead(200, { 'Content-Type': mimeType(path), 'Content-Length': info.size }); createReadStream(path).pipe(res);
-  } catch { res.writeHead(404); res.end(); } });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r)); return { server, port: server.address().port };
-}
-async function exists(p) { try { await access(p, FS.X_OK); return true; } catch { return false; } }
-async function resolveChrome(x) { if (x) return x; if (process.env.CHROME_BIN) return process.env.CHROME_BIN;
-  for (const c of ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome-stable', '/usr/bin/google-chrome', '/usr/bin/chromium']) if (await exists(c)) return c; return 'google-chrome'; }
-
-class Cdp {
-  constructor(wsUrl) { this.ws = new WebSocket(wsUrl); this.id = 1; this.pending = new Map(); this.listeners = new Map();
-    this.ready = new Promise((res, rej) => { this.ws.addEventListener('open', res, { once: true }); this.ws.addEventListener('error', rej, { once: true }); });
-    this.ws.addEventListener('message', (e) => { const m = JSON.parse(e.data);
-      if (m.id && this.pending.has(m.id)) { const { res, rej, timer } = this.pending.get(m.id); clearTimeout(timer); this.pending.delete(m.id); m.error ? rej(new Error(m.error.message)) : res(m.result || {}); }
-      else if (m.method && this.listeners.has(m.method)) { for (const l of this.listeners.get(m.method)) l(m); } }); }
-  async call(method, params = {}, sessionId) { await this.ready; const id = this.id++; const payload = { id, method, params }; if (sessionId) payload.sessionId = sessionId;
-    const p = new Promise((res, rej) => { const timer = setTimeout(() => { this.pending.delete(id); rej(new Error('CDP timeout: ' + method)); }, 120000); this.pending.set(id, { res, rej, timer }); });
-    this.ws.send(JSON.stringify(payload)); return p; }
-  once(method, sessionId) { return new Promise((res) => { const l = (m) => { if (sessionId && m.sessionId !== sessionId) return; const arr = this.listeners.get(method) || []; this.listeners.set(method, arr.filter((x) => x !== l)); res(m.params || {}); }; const arr = this.listeners.get(method) || []; arr.push(l); this.listeners.set(method, arr); }); }
-}
-async function launchChrome(bin) {
-  const userDataDir = await mkdtemp(join(tmpdir(), 'pietro-tut-chrome-'));
-  const proc = spawn(bin, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check', '--disable-dev-shm-usage', '--force-device-scale-factor=1', '--remote-debugging-port=0', `--user-data-dir=${userDataDir}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
-  let stderr = ''; proc.stderr.on('data', (c) => { stderr += c.toString(); });
-  const portFile = join(userDataDir, 'DevToolsActivePort'); let port = null;
-  for (let i = 0; i < 100; i += 1) { try { port = Number((await readFile(portFile, 'utf8')).split('\n')[0]); break; } catch { await sleep(100); } }
-  if (!port) { proc.kill('SIGKILL'); throw new Error('Chrome gave no DevTools port.\n' + stderr.slice(0, 500)); }
-  const ver = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
-  return { proc, userDataDir, wsUrl: ver.webSocketDebuggerUrl };
-}
-async function attach(cdp, url) {
-  const { targetId } = await cdp.call('Target.createTarget', { url: 'about:blank' });
-  const { sessionId } = await cdp.call('Target.attachToTarget', { targetId, flatten: true });
-  const page = (m, p = {}) => cdp.call(m, p, sessionId);
-  await page('Page.enable'); await page('Runtime.enable');
-  await page('Emulation.setDeviceMetricsOverride', { width: 1200, height: 1200, deviceScaleFactor: 1, mobile: false });
-  const load = cdp.once('Page.loadEventFired', sessionId); await page('Page.navigate', { url }); await load;
-  return page;
 }
 async function evalP(page, expression) {
   const r = await page('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
@@ -114,11 +65,10 @@ async function main() {
     cells.push({ key: c.key, url: await dataUrl(p), w: sz.w, h: sz.h, num: c.num || '', name: c.name || '', sub: c.sub || '', tf: c.tf || null });
   }
 
-  const bin = await resolveChrome(o.chrome);
-  const { server, port } = await startStaticServer(TEMPLATE_DIR);
-  const chrome = await launchChrome(bin); const cdp = new Cdp(chrome.wsUrl);
+  const server = await startStaticServer(TEMPLATE_DIR);
+  const chrome = await launchChrome({ chrome: o.chrome, args: ['--force-device-scale-factor=1'], timeout: 120000 });
   try {
-    const page = await attach(cdp, `http://127.0.0.1:${port}/tutorial.html`);
+    const page = await chrome.openPage(`${server.url}/tutorial.html`, { width: 1200, height: 1200, deviceScaleFactor: 1 });
     // wait for the template's globals + the html-to-image lib + fonts
     await evalP(page, `(async()=>{ for(let i=0;i<200 && (typeof render!=='function' || typeof htmlToImage==='undefined'); i++){ await new Promise(r=>setTimeout(r,50)); } await (document.fonts?document.fonts.ready:Promise.resolve()); })()`);
 
@@ -168,9 +118,8 @@ async function main() {
     await writeFile(o.out, buf);
     console.log(`wrote ${basename(o.out)} (${w}x${h})`);
   } finally {
-    try { await cdp.call('Browser.close'); } catch {}
-    await new Promise((r) => { const t = setTimeout(() => { try { chrome.proc.kill('SIGKILL'); } catch {} r(); }, 3000); chrome.proc.once('exit', () => { clearTimeout(t); r(); }); });
-    await rm(chrome.userDataDir, { recursive: true, force: true }); await new Promise((r) => server.close(r));
+    await chrome.close();
+    await server.close();
   }
 }
 main().catch((e) => { console.error(e.stack || e.message); process.exit(1); });

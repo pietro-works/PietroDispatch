@@ -17,13 +17,10 @@
  * ../quotes/quotes.tsv (this repo; moved from pietro.works on 2026-12-21). The page is served from this folder with /quotes.tsv
  * mapped to the chosen file, so quote.html itself is unchanged from the quote generator.
  */
-import { createServer } from 'node:http';
-import { mkdir, mkdtemp, readFile, rename, rm, stat, unlink, writeFile, access } from 'node:fs/promises';
-import { createReadStream, constants as FS } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, extname, join, resolve } from 'node:path';
-import { spawn } from 'node:child_process';
+import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { launchChrome, startStaticServer } from './lib/chrome.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_TSV = resolve(HERE, '../quotes/quotes.tsv');
@@ -69,75 +66,6 @@ function pickIds(spec, quotes) {
   return found;
 }
 
-function mimeType(p) {
-  return ({ '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.tsv': 'text/tab-separated-values; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.avif': 'image/avif' })[extname(p).toLowerCase()] || 'application/octet-stream';
-}
-
-async function startStaticServer(tsv) {
-  const server = createServer(async (req, res) => {
-    try {
-      const rel = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
-      const path = rel === '/quotes.tsv' ? tsv : resolve(HERE, `.${rel === '/' ? '/quote.html' : rel}`);
-      if (path !== tsv && !path.startsWith(HERE)) { res.writeHead(403); res.end(); return; }
-      const info = await stat(path);
-      if (!info.isFile()) throw new Error('nf');
-      res.writeHead(200, { 'Content-Type': mimeType(path), 'Content-Length': info.size });
-      createReadStream(path).pipe(res);
-    } catch { res.writeHead(404); res.end(); }
-  });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  return { server, port: server.address().port };
-}
-
-async function resolveChrome(x) {
-  const cands = [x, process.env.CHROME_BIN, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome-stable', '/usr/bin/google-chrome', '/usr/bin/chromium'].filter(Boolean);
-  for (const c of cands) { try { await access(c, FS.X_OK); return c; } catch {} }
-  throw new Error('No Chrome found. Pass --chrome or set CHROME_BIN.');
-}
-
-class Cdp {
-  constructor(wsUrl) {
-    this.ws = new WebSocket(wsUrl); this.id = 1; this.pending = new Map(); this.listeners = new Map();
-    this.ready = new Promise((res, rej) => { this.ws.addEventListener('open', res, { once: true }); this.ws.addEventListener('error', rej, { once: true }); });
-    this.ws.addEventListener('message', (e) => {
-      const m = JSON.parse(e.data);
-      if (m.id && this.pending.has(m.id)) {
-        const { res, rej, timer } = this.pending.get(m.id); clearTimeout(timer); this.pending.delete(m.id);
-        m.error ? rej(new Error(`${m.error.message}: ${JSON.stringify(m.error.data || '')}`)) : res(m.result || {});
-      } else if (m.method && this.listeners.has(m.method)) for (const l of this.listeners.get(m.method)) l(m);
-    });
-  }
-  async call(method, params = {}, sessionId) {
-    await this.ready; const id = this.id++; const payload = { id, method, params }; if (sessionId) payload.sessionId = sessionId;
-    const p = new Promise((res, rej) => { const timer = setTimeout(() => { this.pending.delete(id); rej(new Error(`CDP timeout: ${method}`)); }, 30000); this.pending.set(id, { res, rej, timer }); });
-    this.ws.send(JSON.stringify(payload)); return p;
-  }
-  once(method, sessionId) {
-    return new Promise((res) => {
-      const l = (m) => { if (sessionId && m.sessionId !== sessionId) return; this.listeners.set(method, (this.listeners.get(method) || []).filter((x) => x !== l)); res(m.params || {}); };
-      this.listeners.set(method, [...(this.listeners.get(method) || []), l]);
-    });
-  }
-  close() { this.ws.close(); }
-}
-
-async function launchChrome(bin) {
-  const userDataDir = await mkdtemp(join(tmpdir(), 'pietro-quote-chrome-'));
-  const proc = spawn(bin, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check', '--disable-dev-shm-usage', '--remote-debugging-port=0', `--user-data-dir=${userDataDir}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
-  let stderr = ''; proc.stderr.on('data', (c) => { stderr += c.toString(); });
-  let port = null;
-  for (let i = 0; i < 100; i += 1) { try { port = Number((await readFile(join(userDataDir, 'DevToolsActivePort'), 'utf8')).split('\n')[0]); break; } catch { await sleep(100); } }
-  if (!port) { proc.kill('SIGKILL'); throw new Error(`Chrome gave no DevTools port.\n${stderr.slice(0, 500)}`); }
-  const ver = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
-  return { proc, userDataDir, wsUrl: ver.webSocketDebuggerUrl };
-}
-
-async function closeChrome(chrome, client) {
-  try { if (client) await client.call('Browser.close'); } catch {}
-  await new Promise((r) => { const t = setTimeout(() => { try { chrome.proc.kill('SIGKILL'); } catch {} r(); }, 3000); chrome.proc.once('exit', () => { clearTimeout(t); r(); }); });
-  await rm(chrome.userDataDir, { recursive: true, force: true });
-}
-
 async function waitFor(page, expr, ms) {
   const start = Date.now();
   while (Date.now() - start < ms) {
@@ -150,14 +78,8 @@ async function waitFor(page, expr, ms) {
 
 const settle = `(async () => { await document.fonts.ready; if (typeof fitQuote === 'function') fitQuote(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); })()`;
 
-async function createPage(client, url, total) {
-  const { targetId } = await client.call('Target.createTarget', { url: 'about:blank' });
-  const { sessionId } = await client.call('Target.attachToTarget', { targetId, flatten: true });
-  const page = (m, p = {}) => client.call(m, p, sessionId);
-  await page('Page.enable'); await page('Runtime.enable');
-  await page('Emulation.setDeviceMetricsOverride', { width: SIDE, height: SIDE, deviceScaleFactor: 2, mobile: false, scale: 1 });
-  const load = client.once('Page.loadEventFired', sessionId);
-  await page('Page.navigate', { url }); await load;
+async function createPage(chrome, url, total) {
+  const page = await chrome.openPage(url, { width: SIDE, height: SIDE, deviceScaleFactor: 2, scale: 1 });
   await waitFor(page, `document.readyState === 'complete' && document.querySelector('#quoteNumInput') && document.querySelector('#qIndex') && document.querySelector('#quote') && document.querySelector('#totalCount') && document.querySelector('#totalCount').textContent.trim() === '/ ${total}'`, 30000);
   await page('Runtime.evaluate', { expression: settle, awaitPromise: true });
   return page;
@@ -193,15 +115,13 @@ async function main() {
   const todo = pickIds(o.ids, all);
   const out = resolve(o.out);
   await mkdir(out, { recursive: true });
-  const bin = await resolveChrome(o.chrome);
-  const { server, port } = await startStaticServer(o.tsv);
+  const server = await startStaticServer(HERE, { '/quotes.tsv': o.tsv });
   let wrote = 0, skipped = 0;
   try {
     for (let i = 0; i < todo.length; i += o.batch) {
-      const chrome = await launchChrome(bin); let client = null;
+      const chrome = await launchChrome({ chrome: o.chrome, timeout: 30000 });
       try {
-        client = new Cdp(chrome.wsUrl);
-        const page = await createPage(client, `http://127.0.0.1:${port}/${o.theme === 'dark' ? 'quote.dark.html' : 'quote.html'}`, all.length);
+        const page = await createPage(chrome, `${server.url}/${o.theme === 'dark' ? 'quote.dark.html' : 'quote.html'}`, all.length);
         for (const q of todo.slice(i, i + o.batch)) {
           const id = q.id.padStart(3, '0');
           // PACS0009 — pietro-quote-NNN.png is the name scanQuotes keys on — AGENTS.md (known sites, not exhaustive)
@@ -209,9 +129,9 @@ async function main() {
           if (!o.force && await validOutput(dest)) { skipped += 1; console.log(`skip ${id}`); continue; }
           await renderOne(page, q); await shoot(page, dest); wrote += 1; console.log(`wrote ${id}`);
         }
-      } finally { await closeChrome(chrome, client); }
+      } finally { await chrome.close(); }
     }
-  } finally { await new Promise((r) => server.close(r)); }
+  } finally { await server.close(); }
   console.log(`done wrote=${wrote} skipped=${skipped} out=${out}`);
 }
 
