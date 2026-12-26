@@ -71,6 +71,7 @@ export class CdpClient {
   once(method, sessionId) {
     return new Promise((res) => { const l = (m) => { if (sessionId && m.sessionId !== sessionId) return; const arr = this.listeners.get(method) || []; this.listeners.set(method, arr.filter((x) => x !== l)); res(m.params || {}); }; const arr = this.listeners.get(method) || []; arr.push(l); this.listeners.set(method, arr); });
   }
+  on(method, fn) { this.listeners.set(method, [...(this.listeners.get(method) || []), fn]); }
   close() { this.ws.close(); }
 }
 
@@ -106,6 +107,8 @@ export async function createLinkedInPage(client) {
   const { sessionId } = await client.call('Target.attachToTarget', { targetId: target.targetId, flatten: true });
   const page = (m, p = {}) => client.call(m, p, sessionId);
   await page('Page.enable'); await page('Runtime.enable'); await page('DOM.enable'); await page('Page.bringToFront');
+  // A composer left open by a failed post may ask "leave site?" on the next navigation, which would freeze the page for every later post.
+  client.on('Page.javascriptDialogOpening', (m) => { if (m.sessionId === sessionId && m.params?.type === 'beforeunload') page('Page.handleJavaScriptDialog', { accept: true }).catch(() => {}); });
   return { page, sessionId };
 }
 
@@ -444,11 +447,11 @@ async function attachImage(page, client, sessionId, image) {
     if (!clicked) for (const sel of ['button[aria-label="Add media"]', 'button[aria-label*="media" i]', 'button[aria-label*="photo" i]', 'button[aria-label*="image" i]', 'button[aria-label*="zdj" i]', 'button[aria-label*="obraz" i]']) { try { await clickBySelector(page, sel, 'Add media'); clicked = true; break; } catch {} }
     if (!clicked) await clickByText(page, ['add media', 'media', 'photo', 'image', 'dodaj multimedia', 'multimedia', 'zdjęcie', 'zdjecie', 'obraz'], 'Add media');
     await applyFile(page, client, sessionId, image, chooserPromise);
-    // LinkedIn now opens a media Editor (Back / Next) once the file lands. Escape cancels that editor
-    // and silently drops the image, so wait for its Next to enable and let advanceMediaEditor click
-    // it. Escape stays only as the legacy fallback for a UI that shows no editor.
-    const editorReady = await waitFor(page, `(() => { ${DEEP_QUERY_HELPERS} const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && !el.disabled && el.getAttribute('aria-disabled') !== 'true'; }; return deepQueryAll('button').some((el) => vis(el) && /^(next|dalej|done|gotowe)$/i.test(String(el.innerText || '').trim())); })()`, 20000, 'media editor Next').then(() => true).catch(() => false);
-    if (!editorReady) { await sleep(600); await pressEscape(page); }
+    // LinkedIn opens a media Editor (Back / Next) once the file lands; advanceMediaEditor clicks its Next.
+    // Never press Escape here: it cancels the editor and drops the image, and the post then goes out
+    // without it (Dec 24 2026). No editor means no image, so stop.
+    const editorReady = await waitFor(page, `(() => { ${DEEP_QUERY_HELPERS} const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && !el.disabled && el.getAttribute('aria-disabled') !== 'true'; }; return deepQueryAll('button').some((el) => vis(el) && /^(next|dalej|done|gotowe)$/i.test(String(el.innerText || '').trim())); })()`, 60000, 'media editor Next').then(() => true).catch(() => false);
+    if (!editorReady) throw new Error('the image never loaded in LinkedIn, so nothing was posted');
   } finally { await done(); }
 }
 
@@ -640,6 +643,11 @@ export async function scheduleOne(page, client, sessionId, booking) {
   await sleep(2500);
   await advanceMediaEditor(page);
   await sleep(800);
+  if (booking.kind !== 'document') {
+    // Recorded on live runs, Dec 24 2026: an attached image is one large blob/data <img> in the composer; when it was dropped there is none.
+    await waitFor(page, `(() => { ${DIALOG_SCOPE} return scopedAll('img').some((i) => { const r = i.getBoundingClientRect(); return /^(blob|data):/.test(i.src) && r.width > 100 && r.height > 60; }); })()`, 30000, 'image in the composer')
+      .catch(() => { throw new Error('the image is not in the LinkedIn composer, so nothing was posted'); });
+  }
   if (booking.post_now) return postNow(page, booking);
   // Clock: legacy <button aria-label="Schedule post">, or the current <a aria-label="Scheduled">.
   await clickBySelector(page, 'button[aria-label="Schedule post"]', 'schedule control')

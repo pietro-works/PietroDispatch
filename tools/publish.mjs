@@ -20,6 +20,7 @@ import { readFile, writeFile, rename, mkdir, open, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadSlots, loadCalendar, nextFreeSlot, CALENDAR_PATH } from './slot-engine.mjs';
+import { mediaProblem } from './media-check.mjs';
 import { runWithChrome, scheduleOne, deleteScheduledPost, readScheduledList, scheduledRowLabel, isLoggedIn, waitForLogin, saveHookReport, screenshot, clearTransientUi, navigate } from './linkedin-core.mjs';
 
 const TOOLS_DIR = dirname(fileURLToPath(import.meta.url));
@@ -46,6 +47,13 @@ function parseArgs() {
     else throw new Error(`Unknown argument: ${a}`);
   }
   return o;
+}
+
+/** What a post lacks, or ''. An incomplete post is never booked: no calendar row, no browser. */
+async function incomplete(a) {
+  if (!String(a.caption || '').trim()) return 'no caption text';
+  if (a.kind === 'document' && !String(a.title || a.slug || '').trim()) return 'no document title';
+  return mediaProblem(a.media_path);
 }
 
 /** A rewritten post (source_run) never books without a person's approval (pipeline/social/safety.mjs). */
@@ -126,6 +134,8 @@ async function book(opts) {
     if (!a) { skipped.push(`${id} (not in assets.json)`); continue; }
     if (liveByAsset.has(id) && !opts.override) { skipped.push(`${id} (already ${liveByAsset.get(id).status} @ ${liveByAsset.get(id).slot_local})`); continue; }
     if (a.manual_only) { skipped.push(`${id} (manual_only: article covers are uploaded by hand at publish time, never scheduled)`); continue; }
+    const missing = await incomplete(a);
+    if (missing) { skipped.push(`${id} (ERROR, incomplete post: ${missing})`); process.exitCode = 1; continue; }
     if (bookings.length >= opts.max) { skipped.push(`${id} (over --max)`); continue; }
     // poolForType throws for a type with no managed pool; one bad id must not abort the batch
     let slot;
@@ -150,6 +160,7 @@ async function modeApply(opts) {
     const { bookings, calendar, skipped } = await book(opts);
     for (const s of skipped) console.log(`skip ${s}`);
     console.log(`to schedule: ${bookings.length}`);
+    if (!bookings.length && skipped.length) process.exitCode = 1;   // asked for something, booked nothing
     for (const b of bookings) console.log(`  ${b.slot_local}  ${b.type}/${b.kind}  ${b.asset_id}`);
     if (opts.dryRun) { console.log('dry-run: no calendar write, no browser'); return; }
     if (!bookings.length) return;
@@ -216,6 +227,7 @@ async function scheduleBookings(bookings, rows, opts) {
   if (abort) throw abort;
   const ok = bookings.filter((b) => b.status === 'scheduled').length;
   console.log(`done: ${ok}/${bookings.length} scheduled`);
+  if (ok < bookings.length) process.exitCode = 1;
 }
 
 /**
@@ -243,6 +255,8 @@ async function modeApplyPlan(opts) {
     const a = byId.get(p.asset_id);
     if (!a) { skipped.push(`${p.asset_id} (not in assets.json)`); continue; }
     if (a.manual_only) { skipped.push(`${p.asset_id} (manual_only)`); continue; }
+    const missing = await incomplete({ ...a, caption: p.caption_override || a.caption });
+    if (missing) { skipped.push(`${p.asset_id} (ERROR, incomplete post: ${missing})`); process.exitCode = 1; continue; }
     if (liveByAsset.has(p.asset_id)) { skipped.push(`${p.asset_id} (already ${liveByAsset.get(p.asset_id).status} @ ${liveByAsset.get(p.asset_id).slot_local})`); continue; }
     if (!p.slot_iso || Number.isNaN(Date.parse(p.slot_iso))) { skipped.push(`${p.asset_id} (bad slot_iso)`); continue; }
     if (Date.parse(p.slot_iso) < minMs) { skipped.push(`${p.asset_id} (slot ${p.slot_local || p.slot_iso} is in the past / < 30 min away)`); continue; }
@@ -259,6 +273,7 @@ async function modeApplyPlan(opts) {
   }
   for (const s of skipped) console.log(`skip ${s}`);
   console.log(`to schedule: ${bookings.length}`);
+  if (!bookings.length && skipped.length) process.exitCode = 1;
   for (const b of bookings) console.log(`  ${b.slot_local}  ${b.type}/${b.kind}  ${b.asset_id}`);
   if (opts.dryRun) { console.log('dry-run: no calendar write, no browser'); return; }
   if (!bookings.length) return;

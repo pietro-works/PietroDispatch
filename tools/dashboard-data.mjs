@@ -27,7 +27,9 @@ export async function buildDashboard(limit = 60) {
   const assets = JSON.parse(await readFile(ASSETS_PATH, 'utf8'));
   const calendar = await loadCalendar();
   const slots = await loadSlots();
-  const booking = new Map(calendar.map((b) => [b.asset_id, b]));
+  // The latest row wins, except that a failed try never hides a booking that is still going out.
+  const booking = new Map();
+  for (const b of calendar) if (!(b.status === 'failed' && booking.has(b.asset_id) && booking.get(b.asset_id).status !== 'failed')) booking.set(b.asset_id, b);
 
   const cards = assets.slice(0, limit).map((a) => {
     const b = booking.get(a.asset_id);

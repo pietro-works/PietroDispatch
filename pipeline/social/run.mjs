@@ -80,7 +80,7 @@ async function publish(rec, o) {
     const out = await runPublisher(['apply-plan', '--plan', plan, ...(o.live ? [] : ['--dry-run'])]);
     if (!/^to schedule: 1$/m.test(out)) throw new Error('the publisher refused this booking; see its skip line above');
     if (!o.live) return;
-    // publish.mjs exits 0 when a single booking fails, so the calendar row is the evidence
+    // the calendar row, not publish.mjs' exit code, is the evidence
     const row = (await loadCalendar()).find((b) => b.asset_id === rec.data.asset_id && b.source_run === id);
     if (row?.status !== 'scheduled' || row.caption !== text) throw new Error(`not scheduled: ${row?.li_result || 'no calendar row for this run'}`);
     s.result = row.li_result;
