@@ -14,7 +14,7 @@
  *   node publish.mjs unschedule --ids <id1,id2> [--slot <iso>] [--dry-run]
  *   node publish.mjs verify | discover                         LinkedIn's own scheduler, in Chrome
  *
- * Plan rows: { asset_id, slot_iso, slot_local, caption_override?, source_run? }, or { asset_id, now: true, caption_override? }
+ * Plan rows: { asset_id, slot_iso, caption_override?, source_run? }, or { asset_id, now: true, caption_override? }
  * to post now: a booking in Buffer moves to now, one inside LinkedIn stays. Edit rows: { asset_id, slot_iso, new_slot_iso, new_slot_local, caption }.
  *
  * A row's status:
@@ -24,13 +24,13 @@
  * The last line printed is RESULT {"ok","message"|"error"}, which Studio reads.
  */
 import { execFileSync } from 'node:child_process';
-import { readFile, mkdir, open, rename, rm } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { readFile, mkdir, readlink, rename, rm, symlink } from 'node:fs/promises';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeJsonAtomic } from './atomic-json.mjs';
 import * as buffer from './buffer.mjs';
 import { loadSlots, loadCalendar, nextFreeSlot, isTaken, isNative, slotLocal, CALENDAR_PATH } from './slot-engine.mjs';
-import { mediaProblem } from './media-check.mjs';
+import { mediaProblem, readMedia } from './media-check.mjs';
 import { loadConfig } from '../pipeline/social/config.mjs';
 import { assertLiveAllowed } from '../pipeline/social/safety.mjs';
 
@@ -39,6 +39,7 @@ const DB_DIR = resolve(TOOLS_DIR, '..', 'db');
 const ASSETS_PATH = join(DB_DIR, 'assets.json');
 const SHOTS_DIR = join(DB_DIR, 'li-shots');
 const MIN = 60e3;
+const DRIVE = 60 * buffer.SECOND;   // how long Google Drive may take over one file
 const MAX_CHARS = 3000;   // LinkedIn's limit
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -89,18 +90,19 @@ async function assertLive(bookings) {
   await assertLiveAllowed(bookings.filter((b) => b.source_run));
 }
 
-/** Why this post cannot go out as it is, or ''. */
-async function incomplete(a, caption) {
+/** What its words lack, or ''. */
+function wordless(a, caption) {
   if (!String(caption || '').trim()) return 'it has no caption text';
   if (caption.length > MAX_CHARS) return `the caption has ${caption.length} characters, LinkedIn takes ${MAX_CHARS}`;
   if (a.kind === 'document' && !String(a.title || a.slug || '').trim()) return 'it has no document title';
-  if (a.buffer_post_id) return '';   // Buffer has its own copy of the file
-  return buffer.within(mediaProblem(a.media_path), 60).catch((e) => e.message);
+  return '';
 }
+/** Why this post cannot go out as it is, or ''. Buffer has its own copy of the file of a post it holds. */
+const incomplete = async (a, caption) => wordless(a, caption) || (a.buffer_post_id ? '' : mediaProblem(a.media_path, DRIVE));
 
 // PACS0007 — one publisher at a time. Every run that changes the calendar or Buffer holds this lock from its
 // first read to its last write, so two runs can neither lose a booking nor send the same post twice. The lock
-// names its process and is taken over only when that process is dead — AGENTS.md (known sites, not exhaustive)
+// is a link that names its process, so it is never there without a name, and it is taken over only when that process is dead — AGENTS.md (known sites, not exhaustive)
 const LOCK = `${CALENDAR_PATH}.lock`;
 function alive(pid) {
   try { return execFileSync('ps', ['-p', String(pid), '-o', 'command='], { encoding: 'utf8' }).includes('publish.mjs'); }   // a reused PID is another program
@@ -110,12 +112,12 @@ async function withCalendarLock(fn) {
   await mkdir(DB_DIR, { recursive: true });
   const until = Date.now() + 15e3;
   for (;;) {
-    try { const fh = await open(LOCK, 'wx'); await fh.writeFile(String(process.pid)); await fh.close(); break; } catch (e) { if (e.code !== 'EEXIST') throw e; }
-    const pid = Number(await readFile(LOCK, 'utf8').catch(() => ''));
+    try { await symlink(String(process.pid), LOCK); break; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+    const pid = Number(await readlink(LOCK).catch(() => ''));
     if (pid && !alive(pid)) {
       const dead = `${LOCK}.dead-${process.pid}`;
       if (!await rename(LOCK, dead).then(() => true, () => false)) continue;
-      const mine = Number(await readFile(dead, 'utf8')) === pid;
+      const mine = Number(await readlink(dead)) === pid;
       if (mine) { await rm(dead); continue; }
       await rename(dead, LOCK);   // someone else took over first
     }
@@ -155,14 +157,16 @@ async function follow(b, rows) {
 /**
  * Sends one row that is already in `rows` and saves after every step that matters. The row ends scheduled, posted,
  * waiting, failed, or pending when Buffer never answered. Returns false when the batch must stop calling Buffer.
+ * A fault that passes (the key, the connection, Google Drive) leaves the row waiting: only what this post itself lacks fails it.
  */
 async function sendToBuffer(b, rows) {
   const full = 'Buffer is full. It waits for a free place.';
   if (!b.post_now && rows.filter((r) => r.buffer_post_id && r.status === 'scheduled' && at(r) > Date.now()).length >= buffer.LIMIT) { note(b, 'waiting', full); await save(rows); return true; }
   const mark = async (step) => { note(b, 'pending', step); b.attempted_at = now(); await save(rows); };
   try {
-    const why = await incomplete({ slug: b.asset_id, ...b }, b.caption);   // it may have waited for weeks since it was checked
+    const why = wordless({ slug: b.asset_id, ...b }, b.caption);
     if (why) throw new buffer.BufferError('refused', `Not sent: ${why}.`);
+    const file = await readMedia(b.media_path, DRIVE).catch((e) => { throw new buffer.BufferError(e.kind || 'later', `Not sent: ${e.message}.`); });   // it may have waited for weeks since it was checked
     // A failed try can still sit in Buffer, where it could be sent again by hand. It leaves before its replacement comes.
     if (b.replaces_post_id) {
       const old = await buffer.get(b.replaces_post_id);
@@ -171,7 +175,7 @@ async function sendToBuffer(b, rows) {
       delete b.replaces_post_id;
     }
     await mark('Uploading.');
-    const mediaId = await buffer.upload(b.media_path);
+    const mediaId = await buffer.upload(basename(b.media_path), file);
     await mark('Sent to Buffer, no answer yet.');
     const { post, full: noPlace, message } = await buffer.create({ mediaId, kind: b.kind, title: b.title, text: b.caption, dueAt: b.post_now ? 'now' : b.slot_iso });
     if (noPlace) { note(b, b.post_now ? 'failed' : 'waiting', b.post_now ? `Buffer has no free place: ${message}` : full); await save(rows); return true; }
@@ -182,7 +186,7 @@ async function sendToBuffer(b, rows) {
   } catch (e) {
     const sent = b.li_result === 'Sent to Buffer, no answer yet.';
     if (b.buffer_post_id ? e.kind !== 'refused' : sent && !['refused', 'wait'].includes(e.kind)) note(b, 'pending', 'Buffer did not answer, so it may or may not be booked.');
-    else if (['wait', 'unknown'].includes(e.kind) && !b.post_now) note(b, 'waiting', e.message);   // it never left, so its time is kept
+    else if (e.kind !== 'refused' && !b.post_now) note(b, 'waiting', e.message);   // it never left, so its time is kept
     else note(b, 'failed', e.message);
     await save(rows);
     return !['wait', 'unknown'].includes(e.kind);
@@ -246,7 +250,7 @@ async function check(wanted, calendar) {
     };
     const why = await refuse();
     if (why) { skipped.push({ asset_id: w.asset_id, why }); continue; }
-    const t = now(); const slot = w.now ? { slot_iso: t, slot_local: slotLocal(t, tz) } : { slot_iso: w.slot.slot_iso, slot_local: w.slot.slot_local || slotLocal(w.slot.slot_iso, tz) };
+    const t = now(); const slot = w.now ? { slot_iso: t, slot_local: slotLocal(t, tz) } : { slot_iso: w.slot.slot_iso, slot_local: slotLocal(w.slot.slot_iso, tz) };
     const old = calendar.findLast((b) => b.asset_id === a.asset_id && b.status === 'failed' && heldId(b));
     bookings.push({
       asset_id: a.asset_id, type: a.type, kind: a.kind, title: a.title || a.slug, media_path: a.media_path, caption,
@@ -363,7 +367,7 @@ async function modeEdit(opts) {
         if (!post || !sameText(post.text, caption) || Date.parse(post.dueAt) !== Date.parse(iso)) throw new Refused(e.kind === 'unknown' && !post ? 'Buffer did not answer, so the change may be missing. Sync to see.' : `Not changed. ${e.message}`);
       }
       Object.assign(b, next); adopt(b, post);
-    } else Object.assign(b, next, { updated_at_utc: now() });
+    } else { Object.assign(b, next); await sendToBuffer(b, rows); }   // its new time may be before the next refill
     await save(rows);
     return outcome([b]);
   });
@@ -381,8 +385,14 @@ async function modeSend() {
     for (const b of waiting) await assertLive([b]).then(() => ready.push(b), (e) => held.push(note(b, 'waiting', `Held back: ${e.message}`)));   // one rewrite without its approval must not stop the others
     if (held.length) await save(rows);
     if (!ready.length) throw new Refused(held[0].li_result);
-    const batch = ready.slice(0, free);
-    await sendAll(batch, rows);
+    // a post that cannot go leaves its place to the next one; after three of them the trouble is not the post
+    const batch = []; let places = free; let misses = 0;
+    while (places > 0 && misses < 3 && batch.length < ready.length) {
+      const b = ready[batch.length]; batch.push(b);
+      const go = await sendToBuffer(b, rows); console.log(`${b.asset_id}: ${b.status}, ${b.li_result}`);
+      if (!go) break;
+      if (['waiting', 'failed'].includes(b.status)) misses += 1; else places -= 1;
+    }
     if (batch.every((b) => b.status === 'waiting')) throw new Refused(batch[0].li_result);
     return outcome(batch) + (held.length ? ` ${plural(held.length, 'post')} held back until approved.` : '');
   });
@@ -400,7 +410,7 @@ async function modeSync() {
       if (['sent', 'sending', 'scheduled'].includes(post?.status) && adopt(b, post).status !== 'failed') { changed += 1; await save(rows); console.log(`${b.asset_id}: ${b.status}, ${b.li_result}`); }
     }
     if (open.length) {
-      const since = new Date(Math.min(...open.map((b) => Date.parse(b.attempted_at || b.updated_at_utc))) - 10 * MIN).toISOString();
+      const since = new Date(Math.min(...open.map((b) => Date.parse(b.attempted_at || b.updated_at_utc))) - 24 * 60 * MIN).toISOString();   // a wrong clock must not hide a post
       const posts = await buffer.list({ since }); const byId = new Map(posts.map((p) => [p.id, p]));
       const known = new Set(rows.map((b) => b.buffer_post_id).filter(Boolean));
       for (const b of open) {
@@ -413,7 +423,11 @@ async function modeSync() {
         if (mine) { known.add(mine.id); adopt(b, mine); }
         else if (!settled) continue;   // too soon to say it is not there
         else if (stray.some((p) => sinceTry(p) < 5 * MIN)) { b.li_result = 'Buffer holds a post from the same minutes with other words. Check it in Buffer.'; continue; }
-        else if (!b.buffer_post_id) note(b, 'failed', 'Buffer never got it.');
+        else if (!b.buffer_post_id) {
+          // Its time is kept when nothing can have reached Buffer: the run died before asking, or no unclaimed post there has its words or its time.
+          const mayBeThere = b.li_result !== 'Uploading.' && posts.some((p) => !known.has(p.id) && (sameText(p.text, b.caption) || Date.parse(p.dueAt) === at(b)));
+          note(b, b.post_now || mayBeThere || at(b) < Date.now() + 2 * MIN ? 'failed' : 'waiting', 'Buffer never got it.');
+        }
         else if (at(b) < Date.now()) note(b, 'posted', 'No longer in Buffer, and its time has passed.');   // never offer it again on a guess
         else gone.add(b);
         if (gone.has(b) || was !== JSON.stringify([b.status, b.slot_iso, b.caption])) { changed += 1; console.log(`${b.asset_id}: ${gone.has(b) ? 'deleted in Buffer, booking removed' : `${b.status}, ${b.li_result}`}`); }
@@ -557,4 +571,4 @@ main().catch((e) => {
   console.error(expected ? e.message : e.stack || e.message);
   console.log(`RESULT ${JSON.stringify({ ok: false, error: noPaths(e.message) })}`);
   process.exitCode = 1;
-}).finally(() => process.stdout.write('', () => process.exit()));   // a Drive read that never returns must not keep the run alive
+}).finally(() => process.stdout.write('', () => process.exit()));   // nothing left open may keep the run alive
