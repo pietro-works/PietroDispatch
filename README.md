@@ -123,7 +123,9 @@ Three smaller generators sit beside the main tracks. A tutorial teaches a how-to
 
 The scheduled tracks never wait for someone to press start. Each runs on its own cadence and builds its dated folder: dispatch on odd days, sliders on Tuesday and Thursday, two fluxograms every Thursday. Article covers stay off the calendar, made on demand.
 
-What comes out flows into a small control room. Studio reads every deck and card into one queue, tags each from unscheduled through scheduled to verified, finds the next open slot, and books the approved onto LinkedIn. A single-page dashboard in the same dark palette as the work, no framework. You pick what ships, the slot engine keeps the calendar.
+What comes out flows into a small control room called Studio. It opens on the next post going out, at the size it deserves, with the rest of the week queued up behind it. The schedule is a wall of pictures. Click one, choose between its two takes, fix a word if it needs fixing, pick a time. Buffer carries it to LinkedIn from there, and nothing leaves without a click.
+
+Every generator opens in the same room, with the card on the left and its controls in one panel on the right. On the hub and the schedule the background takes its light from whatever picture is up, so a warm card makes a warm room. All of it is plain HTML and CSS with no framework, and the parts are laid out on a page of their own, `showcase.html`.
 
 ## Run it yourself
 
@@ -137,7 +139,7 @@ export OPENAI_API_KEY=...   # read by the illustrate step
 node pipeline/generate-images.mjs --in work/news-<date>/prompts.json --out work/news-<date>/backgrounds
 node renderer/news.mjs --cards work/news-<date>/cards.json --root work/news-<date> --out work/news-<date>/cards
 
-# the local control room: queue, week planner, every generator
+# the local control room: schedule, design system, every generator
 npm run studio
 ```
 
@@ -172,7 +174,9 @@ pietro-dispatch/
     generate-images.mjs       GPT Image 2 backgrounds, shared by every painted track
     archive-to-dispatch-posts.mjs  numbered archive of everything delivered
   tools/                      Studio server, asset scanner, slot engine
+  studio/                     Studio's tokens, styles and shared parts
   index.html  dashboard.html  Studio hub and schedule
+  showcase.html               Studio's design system, live
   .claude/skills/             run definitions for each track
   sources.yaml                the dispatch source pool
   docs/

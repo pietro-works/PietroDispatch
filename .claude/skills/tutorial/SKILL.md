@@ -35,4 +35,4 @@ Before the first upload of a session that writes to Drive, confirm with Pietro, 
 
 It writes the image, its spec, the step images, `bg.png`, the caption and `meta.json` to `queue/Pietro Tutorials/<DATE>-<slug>/`, copies the post into `dispatch-posts/` as `tutorial-NNN`, and adds it to Studio. It never posts. If it stops halfway, run it again.
 
-Booking is separate (`tools/publish.mjs apply-plan`).
+Booking is separate, in Studio's Schedule.

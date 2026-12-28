@@ -33,7 +33,7 @@ PACS0002:
   fails_silently: "fluxogram.mjs screenshots editor chrome or a shifted #diagram, or a renderFluxo change silently alters every delivered PNG"
   justification: "one file is both the screenshot surface and an interactive editor, so any editor DOM that escapes the headless gate is painted into every delivered fluxogram"
   kind: "determinism"
-  notes: "The gate returns before any editor DOM is built when ?headless is set, window.__FLUXO is present, navigator.webdriver is true, or the UA is HeadlessChrome. Editor chrome (#ed-*, body.ed-on) must stay OUTSIDE #diagram. Keep renderFluxo, the G glyph map and DEFAULT behavior-identical for a given spec; arr/arrColor default to the original output when absent. Widening the gate, adding a render entrypoint, or moving #diagram means re-verifying the default render is byte-identical."
+  notes: "The gate returns before any editor DOM is built when ?headless is set, window.__FLUXO is present, navigator.webdriver is true, or the UA is HeadlessChrome. Editor chrome (#ed-*, body.ed-on) must stay OUTSIDE #diagram; since 2026-12-28 it is drawn by studio/shell.css (PACS0012). Keep renderFluxo, the G glyph map and DEFAULT behavior-identical for a given spec; arr/arrColor default to the original output when absent. Widening the gate, adding a render entrypoint, or moving #diagram means re-verifying the default render is byte-identical."
 
 PACS0003:
   anchor: "pipeline/archive-to-dispatch-posts.mjs:claimIndex"
@@ -78,10 +78,10 @@ PACS0005:
     - "pipeline/archive-to-dispatch-posts.mjs"
     - "pipeline/social/records.mjs"
     - "pipeline/social/run.mjs"
-  fails_silently: "a concurrent reader loads a truncated plan.json or assets.json and sees a partial or invalid queue"
-  justification: "plan.json and assets.json are read by Studio, dashboard-data and publish while another process rewrites them, and a plain writeFile leaves a window where the file on disk is incomplete"
+  fails_silently: "a concurrent reader loads a truncated calendar.json or assets.json and sees a partial or invalid queue"
+  justification: "calendar.json and assets.json are read by Studio and publish while another process rewrites them, and a plain writeFile leaves a window where the file on disk is incomplete"
   kind: "determinism"
-  notes: "studio-server, scan-assets and dashboard-data (db/dashboard.json, Studio's static fallback) are the writers; publish is a reader of plan/assets and writes calendar.json through its own tmp+rename helper. Any NEW write path to db/*.json must go through writeJsonAtomic (tmp+rename), never writeFile in place."
+  notes: "Writers: scan-assets (assets.json), publish (calendar.json, synced.json), studio-server (render specs in work/), deliver, archive and the social records. dashboard-data only reads. Any NEW write path to db/*.json must go through writeJsonAtomic (tmp+rename), never writeFile in place. db/plan.json and db/dashboard.json have had no reader or writer since 2026-12-28."
 
 PACS0006:
   anchor: "pipeline/archive-to-dispatch-posts.mjs:archiveOne"
@@ -97,15 +97,20 @@ PACS0006:
 PACS0007:
   anchor: "tools/publish.mjs:withCalendarLock"
   sync_with:              # KNOWN sites, not exhaustive — grep for more before you finish
+    - "tools/buffer.mjs"
+    - "tools/buffer.test.mjs"
     - "tools/studio-server.mjs"
     - "tools/slot-engine.mjs"
     - "tools/dashboard-data.mjs"
-    - "pipeline/social/run.mjs"
     - "tools/dispatch.mjs"
-  fails_silently: "a CLI publish and a Studio apply-plan interleave calendar writes, losing bookings or double-scheduling the same asset on LinkedIn"
-  justification: "two independent entrypoints write db/calendar.json and the LinkedIn side effect happens before the write, so an interleaved run can post the same asset twice with nothing reporting an error"
+    - "pipeline/social/run.mjs"
+    - "pipeline/social/safety.mjs"
+    - "dashboard.html"
+    - "studio/studio.js"
+  fails_silently: "two runs interleave, or a lost answer from Buffer is read as a failure, and the same post goes out twice on LinkedIn or a booking disappears"
+  justification: "the post leaves for Buffer before the calendar row is final, and both the CLI and Studio can start it, so neither side can tell alone that the other already sent it"
   kind: "convention"
-  notes: "The schedule loop holds an exclusive calendar.json.lock and re-reads the calendar before each post, skipping any asset another run already scheduled. tools/publish.mjs and tools/linkedin-core.mjs are tracked since 2026-11-12 (scanned clean of secrets; the LinkedIn session lives in a Chrome profile under the home folder and db/ is gitignored, keep it that way). Since 2026-11-12 apply, apply-plan and unschedule each hold the lock across read -> book -> LinkedIn -> write (dry-run reads without it), and scheduleBookings flips any booking that never reached scheduleOne to failed in a finally block, so a dead run cannot leave pending rows that block the asset and slot forever. Tested with a stubbed linkedin-core (happy path, login fail, Chrome fail, mid-run throw, concurrent apply-plan, concurrent unschedule). Since 2026-12-23 pipeline/social/run.mjs books only by spawning publish.mjs apply-plan (normal Chrome since 2026-12-26), never by writing the calendar; its plan row carries caption_override and source_run, so for those bookings the calendar row, not assets.json, holds the posted caption, and re-applying the asset without the run falls back to the original caption. Since 2026-12-23 apply --override (npm run dispatch -- ID --override, and Studio's Post now button through /api/post since 2026-12-26) posts an asset immediately even when it has a live booking and keeps both rows, the new one with post_now and slot = post time, so one asset_id can hold two live rows; unschedule skips post_now rows, which are already public. The calendar lock itself is never bypassed. Since 2026-12-26 apply and apply-plan refuse an incomplete post before booking (no caption, no document title, or a media file that is missing, empty or cut off: tools/media-check.mjs) and exit 1; linkedin-core stops the post when LinkedIn never loads the image, or when no large blob/data image is in the composer before Post or Schedule, instead of posting the text alone. publish.mjs exits 1 when any booking failed or nothing was booked, and the dashboard keeps showing a live booking after a failed Post now."
+  notes: "Posting goes through Buffer since 2026-12-28; publish.mjs is the only writer of db/calendar.json and holds calendar.json.lock from its first read to its last write. The lock names its PID and is taken over only from a dead process. Status words are shared by publish, slot-engine, dashboard-data and the pages: waiting (nothing sent, Buffer full), pending (sent, no clear answer), scheduled, posted, failed. isTaken = everything but failed, so pending blocks a second booking until sync settles it; sync never sends. A scheduled row WITHOUT buffer_post_id is native: it sits in LinkedIn's own scheduler, must never be sent to Buffer while it is ahead, and past means posted. The Buffer ID is saved right after create, before anything else can fail. safety.allowLive gates apply, apply-plan, edit and send; cancel ignores it because it only stops posts. Studio's Post now MOVES a Buffer or waiting booking to now, so it goes out once; a native booking stays and the page says so first; CLI --override always keeps the earlier booking. Rewritten posts (source_run) also need their approval to match text and time. Buffer holds 10 scheduled posts, the rest wait here and leave only when someone clicks Send. linkedin-core.mjs is used only to verify or cancel native bookings; retire it when none is left. Tests: npm run test:buffer, against a stand-in server that never gets the real key."
 
 PACS0008:
   anchor: "renderer/news.mjs:suppressEditorChrome"
@@ -116,7 +121,7 @@ PACS0008:
   fails_silently: "every delivered news card and article banner carries a pale hairline and a bright grab-handle pill across its bottom edge; the render succeeds, the dimensions validate and both gates pass on shape"
   justification: "the .dock is static body markup so the headless JS gate never sees it, and a clipped captureScreenshot paints the 14px sliver the fixed-position transform leaves inside the viewport"
   kind: "determinism"
-  notes: "Editor chrome that is STATIC markup must be suppressed by the render driver. news.html and article.html carry .dock as static <body> markup, unlike slides.html #sed-bar and fluxogram.html #ed-bar which the headless-gated editor IIFE builds and so never exist on a render. Verify by measuring: the bottom 28 device rows of a 2160 news card must show no full-width hairline and no bright centered pill. It shipped once: news-038 through news-049 carried the bar after the 2026-07-22 studio-uniform pass changed the transform from translateY(100%). renderer/tutorial.html carries an identically shaped .dock but tutorial.mjs is IMMUNE because it exports via htmlToImage.toCanvas(#tut), a subtree serialization that never includes the fixed-position sibling; if tutorial.mjs is ever moved to a clipped captureScreenshot, it joins this entry."
+  notes: "Since 2026-12-28 the pages themselves hide .dock (display:none) and studio/shell.css shows it on screen only, so a render has nothing to suppress; suppressEditorChrome stays as the second guard. Editor chrome that is STATIC markup must be suppressed by the render driver. news.html and article.html carry .dock as static <body> markup, unlike slides.html #sed-bar and fluxogram.html #ed-bar which the headless-gated editor IIFE builds and so never exist on a render. Verify by measuring: the bottom 28 device rows of a 2160 news card must show no full-width hairline and no bright centered pill. It shipped once: news-038 through news-049 carried the bar after the 2026-07-22 studio-uniform pass changed the transform from translateY(100%). renderer/tutorial.html carries an identically shaped .dock but tutorial.mjs is IMMUNE because it exports via htmlToImage.toCanvas(#tut), a subtree serialization that never includes the fixed-position sibling; if tutorial.mjs is ever moved to a clipped captureScreenshot, it joins this entry."
 
 PACS0009:
   anchor: "tools/scan-assets.mjs:scanQuotes"
@@ -131,7 +136,7 @@ PACS0009:
   fails_silently: "a quote posted by the retired legacy scheduler re-enters the schedulable queue and is posted twice, or a quote silently drops out of assets.json because its caption heading no longer parses or its image is in another folder"
   justification: "scanQuotes takes pre-Studio posted-state from the frozen legacy queue.tsv (status scheduled|skipped) and captions from linkedin-posts.md '## Post NNN' headings, two files no running tool writes any more (both in this repo's quotes/ folder since 2026-12-21), with no check that either still means what the scanner assumes"
   kind: "message-contract"
-  notes: "Since 2026-11-12 scanQuotes walks every quotes.tsv row; a row becomes an asset when its image pietro-quote-NNN.png is in assets/linkedin-images-2160 (quote.mjs DEFAULT_OUT) and linkedin-posts.md has its ## Post NNN caption; missing either is logged with the fix. The legacy queue.tsv is FROZEN as the record of quotes posted before Studio (scheduled|skipped never return). The legacy scheduler and exporter (both copies, gen/quote and quotes/) are retired with a hard exit 2 at import time; all quote bookings go through Studio into db/calendar.json, and publish.mjs' live-booking check guards double posts. studio-server aliases /renderer/quotes.tsv to the same quotes.tsv. 2026-12-21: quote data moved from pietro.works/gen/quote into quotes/ (the website repo keeps no generators); legacy-queue.tsv is the old linkedin-schedule/queue.tsv. Since 2026-12-26 a missing or unreadable tsv, captions file or legacy record keeps the previous quote entries and logs it, so a lost legacy record cannot put posted quotes back in the queue. The legacy scheduler copies were deleted with the website folders. Quotes are a flat library, not a delivery folder, so they sit outside PACS0001. slots.json has no managed quote pool by design (even-quote is managed:false); schedule via apply-plan."
+  notes: "Since 2026-11-12 scanQuotes walks every quotes.tsv row; a row becomes an asset when its image pietro-quote-NNN.png is in assets/linkedin-images-2160 (quote.mjs DEFAULT_OUT) and linkedin-posts.md has its ## Post NNN caption; missing either is logged with the fix. The legacy queue.tsv is FROZEN as the record of quotes posted before Studio (scheduled|skipped never return). The legacy scheduler and exporter (both copies, gen/quote and quotes/) are retired with a hard exit 2 at import time; all quote bookings go through Studio or publish.mjs apply-plan to Buffer, and publish.mjs' live-booking check guards double posts. studio-server aliases /renderer/quotes.tsv to the same quotes.tsv, keeps the rest of /quotes/ private and serves the pictures from /assets/linkedin-images-2160/. 2026-12-21: quote data moved from pietro.works/gen/quote into quotes/ (the website repo keeps no generators); legacy-queue.tsv is the old linkedin-schedule/queue.tsv. Since 2026-12-26 a missing or unreadable tsv, captions file or legacy record keeps the previous quote entries and logs it, so a lost legacy record cannot put posted quotes back in the queue. The legacy scheduler copies were deleted with the website folders. Quotes are a flat library, not a delivery folder, so they sit outside PACS0001. slots.json has no managed quote pool by design (even-quote is managed:false); schedule via apply-plan."
 
 PACS0010:
   anchor: "renderer/tutorial.mjs:inject"
@@ -171,6 +176,28 @@ PACS0011:
   justification: "the editor names the library by a relative URL and Studio serves it through a separate mount, so moving the folder or dropping the mount breaks only the picture; it shipped blank that way until 2026-07-21"
   kind: "convention"
   notes: "The library is pietro-works-env/assets/bg-db (bg-01..20.png, prompts.json) since 2026-12-26, copied from queue/Pietro Dispatch/2026-06-30/bg-db. The same day every staged, delivered and archived fluxogram spec was repointed to it, and the old folder was deleted. Specs hold absolute paths: moving the library again means repointing them too, in work/, queue/Pietro Fluxograms and dispatch-posts."
+
+PACS0012:
+  anchor: "studio/shell.js:studioStage"
+  sync_with:              # KNOWN sites, not exhaustive — grep for more before you finish
+    - "studio/shell.css"
+    - "studio/tokens.css"
+    - "studio/mark.css"
+    - "renderer/news.html"
+    - "renderer/article.html"
+    - "renderer/tutorial.html"
+    - "renderer/quote.html"
+    - "renderer/quote.dark.html"
+    - "renderer/slides.html"
+    - "renderer/fluxogram.html"
+    - "renderer/linkedin-banner.dark.html"
+    - "renderer/linkedin-banner.light.html"
+    - "renderer/pdf-report/showcase.html"
+    - "renderer/quote.mjs"
+  fails_silently: "an editor loses its controls or its canvas slides under the panel, or a Studio rule reaches the card and every PNG downloaded from the browser differs from the rendered one"
+  justification: "each template is both a card and an editor; the shell finds the controls by selector and the page sizes its canvas from numbers that shell.css repeats, and html-to-image copies whatever style the canvas happens to have"
+  kind: "convention"
+  notes: "The loader before </head> runs on http only and never headless, so renders load no shell. The panel is found by .dock, #ed-bar, #sed-bar or .controls and the inspector by #ed-pop or #sed-pop; a new maker needs one of them, a NAME in shell.js, a tile in index.html and showcase.html, and fit() reading studioStage(). studioStage() repeats the inset of .stage-wrap and the body padding in shell.css, at both widths. shell.css may frame .stage and .sed-cell but never style anything inside them; Studio tokens start with --s- so they cannot meet a card's own --cyan. quote.mjs waits for #totalCount to read '/ N': change that text in both or every quote render times out. Check with a pixel comparison of renders before and after; quotes are not repeatable to the pixel (blur noise), so compare their computed styles instead."
 ```
 
 Numbering: `0001` to `0099` are code-enforced invariants and carry a `PACS####` tag at the anchor; `0100`+ are process rules that live in prose with no anchor. Append-only: never reuse or renumber, and retire a dead entry with `retired: true` rather than deleting it. Run `pacs check` to verify registry health.

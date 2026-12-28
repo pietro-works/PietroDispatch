@@ -128,8 +128,8 @@ Levers and limits: colours come only from `pietro.works/design/pietro-tokens.css
 
 ## What is exposed where
 
-- The Studio hub (index.html) opens every template: Schedule, Fluxogram, News, Slides, Article, Tutorial, Quote, Banner.
-- The fluxogram and slides editors have a "Render…" button that asks for a slug, title and caption and stages the result in `work/<kind>-<DATE>-<slug>/` through `/api/render`. After the review gates, `npm run deliver` queues it like any other post. News, article, tutorial and quote render through their CLI drivers.
+- The Studio hub (index.html) opens every maker: News, Slides, Fluxogram, Article, Tutorial, Quote, Banner, Report. Schedule is dashboard.html and the design system is showcase.html (tokens in `studio/tokens.css`). All editors share one side panel, `studio/shell.js` and `shell.css`, on screen only (PACS0012).
+- The fluxogram and slides editors have a "Render for review" button that asks for a slug, title and caption and stages the result in `work/<kind>-<DATE>-<slug>/` through `/api/render`. After the review gates, `npm run deliver` queues it like any other post. News, article, tutorial and quote render through their CLI drivers.
 - The LinkedIn banner is browser-only: not indexed, not queued, not renderable through `/api/render`.
 - Studio indexes news, slides, article, fluxogram, tutorial and quote (every quotes.tsv row with image + caption, minus quotes posted before Studio).
 - The enterprise registry has no capability field and no quote module; this file is the capability reference.
