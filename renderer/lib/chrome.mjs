@@ -122,11 +122,15 @@ export async function launchChrome({ chrome, args = [], timeout = 60000 } = {}) 
     await cdp.ready;
   } catch (e) { await abort(`Chrome started but did not answer: ${e.message || 'connection refused'}`); }
 
-  /** Open a URL and wait for its load event. Returns page(method, params), one CDP call on that page. */
+  /** Open a URL and wait for its load event. Returns page(method, params), one CDP call on that page. It throws when a script fails in there, because the picture would be the wrong one. */
   async function openPage(url, metrics) {
     const { targetId } = await cdp.call('Target.createTarget', { url: 'about:blank' });
     const { sessionId } = await cdp.call('Target.attachToTarget', { targetId, flatten: true });
-    const page = (method, params = {}) => cdp.call(method, params, sessionId);
+    const page = async (method, params = {}) => {
+      const r = await cdp.call(method, params, sessionId);
+      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+      return r;
+    };
     await page('Page.enable'); await page('Runtime.enable');
     if (metrics) await page('Emulation.setDeviceMetricsOverride', { mobile: false, ...metrics });
     const load = cdp.once('Page.loadEventFired', sessionId, LOAD_TIMEOUT);

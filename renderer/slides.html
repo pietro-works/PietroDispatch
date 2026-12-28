@@ -130,7 +130,7 @@ function renderSlideInto(el, s, topic){
     h+='<div class="s-title">'+withHL(s.line[0],s.hl)+'<br>'+withHL(s.line[1],s.hl)+'</div>';
     h+='<img class="s-portrait" src="pietro-portrait.png" alt=""/>';
     h+='<div class="s-contact"><div class="nm">'+esc(s.name)+'</div><div class="role">'+esc(s.role)+'</div><div class="cta">'+esc(s.cta)+'</div></div>';
-  }
+  } else throw new Error('unknown slide type '+s.type);
   el.innerHTML=h;
   // optional per-slide big-text size (like news headlineSize); default is the CSS 74px
   if(s.titleSize) el.querySelectorAll('.s-title').forEach(function(t){t.style.fontSize=s.titleSize+'px';});
