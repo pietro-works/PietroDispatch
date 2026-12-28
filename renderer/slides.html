@@ -67,8 +67,7 @@
 </style>
 <style id="sed-style">
   /* ---- slides on-canvas editor (never built on the headless render path) ---- */
-  body.sed-on{overflow:hidden;display:flex;align-items:center;justify-content:center;height:100vh;
-    background:radial-gradient(ellipse 80% 60% at 50% 0%,rgba(20,30,60,.5),transparent 60%),linear-gradient(160deg,#05080f,#070b16 60%,#060a12);}
+  body.sed-on{overflow:hidden;display:flex;align-items:center;justify-content:center;height:100vh;}
   body.sed-on .stage-wrap{display:none;}
   #sed-grid{display:grid;grid-template-columns:repeat(2,auto);justify-content:center;align-content:center;}
   .sed-cell{position:relative;overflow:hidden;border-radius:6px;box-shadow:0 24px 70px -30px rgba(0,0,0,.9);}
@@ -78,45 +77,12 @@
   body.sed-on .s-title,body.sed-on .s-stext,body.sed-on .s-glyphs .g,body.sed-on .s-glyphs .gl,
   body.sed-on .s-head .topic,body.sed-on .s-contact .nm,body.sed-on .s-contact .role,body.sed-on .s-contact .cta,
   body.sed-on .sed-slide{cursor:pointer;}
-  #sed-pop{position:fixed;z-index:300;left:20px;bottom:34px;min-width:230px;max-width:340px;background:rgba(8,13,26,.96);
-    border:1px solid rgba(120,200,255,.3);border-radius:12px;padding:12px 13px;box-shadow:0 20px 60px -18px rgba(0,0,0,.85);
-    -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);font-family:'DM Mono',monospace;font-size:11px;color:#9fb0d0;display:none;}
-  #sed-pop.open{display:block;}
-  #sed-pop h4{font-size:10px;font-weight:500;letter-spacing:.16em;text-transform:uppercase;color:var(--cyan);margin:0 0 4px;display:flex;justify-content:space-between;align-items:center;gap:14px;}
-  #sed-pop h4 .x{cursor:pointer;color:#6b7da0;font-size:12px;}
-  #sed-pop h4 .x:hover{color:#fff;}
-  .sedp-row{display:flex;align-items:center;gap:7px;margin-top:8px;flex-wrap:wrap;}
-  .sedp-lab{min-width:66px;color:#6b7da0;letter-spacing:.04em;}
-  .sedp-chip{width:24px;height:24px;border-radius:6px;border:1px solid rgba(180,205,255,.3);cursor:pointer;padding:0;
-    background:linear-gradient(150deg,#0b1426,#070c17);color:#9fb0d0;font-family:'DM Mono',monospace;font-size:10px;}
-  .sedp-chip.sel{outline:2px solid var(--cyan);outline-offset:1px;color:#fff;}
-  .sedp-btn{font-family:'DM Mono',monospace;font-size:11px;color:#eef4ff;background:rgba(120,160,230,.1);
-    border:1px solid rgba(120,160,230,.3);border-radius:7px;padding:5px 9px;cursor:pointer;}
-  .sedp-btn:hover{border-color:var(--cyan);}
-  #sed-pop input[type=text]{flex:1;font-family:'DM Mono',monospace;font-size:11px;color:#eef4ff;background:rgba(6,10,18,.8);
-    border:1px solid rgba(120,160,230,.25);border-radius:7px;padding:5px 8px;outline:none;min-width:130px;}
-  #sed-pop input[type=text]:focus{border-color:var(--cyan);}
-  .sedp-hint{margin-top:8px;font-size:10px;color:#6b7da0;line-height:1.5;}
-  /* bottom bar — same system as the Studio schedule bar */
-  #sed-bar{position:fixed;left:0;right:0;bottom:0;z-index:250;display:flex;align-items:center;gap:10px;
-    padding:20px 26px 14px;background:rgba(6,10,19,.9);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
-    border-top:1px solid rgba(180,205,255,.14);transform:translateY(calc(100% - 14px));transition:transform .25s ease;}
-  #sed-bar:hover,#sed-bar:focus-within{transform:translateY(0);}
-  #sed-bar::before{content:'';position:absolute;top:5px;left:50%;transform:translateX(-50%);width:44px;height:3px;border-radius:2px;background:rgba(159,176,208,.4);}
-  #sed-bar .brand{font-family:'DM Mono',monospace;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#fff;margin-right:auto;white-space:nowrap;}
-  #sed-bar .brand sup{color:var(--cyan);font-size:.6em;text-transform:none;}
-  #sed-post{display:none;position:absolute;right:20px;bottom:calc(100% + 10px);width:360px;flex-direction:column;gap:8px;padding:14px;background:#0b1424;border:1px solid rgba(120,200,255,.3);border-radius:12px;}
-  #sed-post.open{display:flex;}
-  #sed-post input,#sed-post textarea{font:13px/1.45 'DM Mono',monospace;color:#eaf3ff;background:#060a12;border:1px solid rgba(120,200,255,.24);border-radius:8px;padding:9px 11px;}
-  .sed-btn{display:inline-flex;align-items:center;gap:6px;font-family:'DM Mono',monospace;font-size:12px;letter-spacing:.04em;font-weight:500;
-    border:1px solid rgba(120,200,255,.3);background:transparent;color:#9fb0d0;border-radius:10px;
-    padding:10px 16px;cursor:pointer;transition:.12s;white-space:nowrap;}
-  .sed-btn:hover{color:#eef4ff;border-color:var(--cyan);}
-  .sed-btn.primary{background:linear-gradient(105deg,var(--cyan),#5fefff);color:#04121a;border:none;font-weight:600;}
-  .sed-btn.primary:hover{filter:brightness(1.1);color:#04121a;}
-  #sed-toast{position:fixed;left:50%;top:20px;transform:translateX(-50%) translateY(-8px);z-index:500;font-family:'DM Mono',monospace;font-size:12px;color:#eaf3ff;background:rgba(10,17,32,.94);border:1px solid rgba(120,200,255,.3);border-radius:10px;padding:9px 15px;opacity:0;pointer-events:none;transition:.25s;}
-  #sed-toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
 </style>
+<script>
+// PACS0012 — on screen the controls and the way home come from studio/; a render never loads them — AGENTS.md (known sites, not exhaustive)
+if(!new URLSearchParams(location.search).has('headless')&&!navigator.webdriver&&!/\bHeadless/.test(navigator.userAgent)&&/^http/.test(location.protocol))
+  document.write('<link rel="stylesheet" href="/studio/shell.css"><script src="/studio/shell.js"><\/script>');
+</script>
 </head>
 <body>
 <div class="stage-wrap"><div class="stage" id="stage"><div class="slide" id="slide"></div></div></div>
@@ -266,8 +232,7 @@ const SAMPLE={topic:'IN_THE_LOOP.MD',slides:[
    webdriver, HeadlessChrome) — slides.mjs drives renderSlide/#slide untouched.
    Editor mode lays the four deck slides out 2x2 (1-2 top, 3-4 bottom), text is
    edited by clicking it, glyphs cycle on click, the slide popup handles
-   backgrounds and the gradient accent, and the bottom bar matches the Studio
-   schedule bar (full-width, slide-up on hover).
+   backgrounds and the gradient accent, and studio/shell.css draws the controls.
    ========================================================================== */
 (function(){
   var params=new URLSearchParams(location.search);
@@ -294,8 +259,8 @@ const SAMPLE={topic:'IN_THE_LOOP.MD',slides:[
   function fit(){
     var n=cells.length||4;
     var cols=2,rows=Math.ceil(n/2);
-    var barPeek=18,gap=14;
-    var k=Math.min((innerWidth-2*24-(cols-1)*gap)/(cols*1080),(innerHeight-2*20-barPeek-(rows-1)*gap)/(rows*1080));
+    var gap=16,room=window.studioStage?studioStage():{w:innerWidth-48,h:innerHeight-58};
+    var k=Math.min((room.w-(cols-1)*gap)/(cols*1080),(room.h-(rows-1)*gap)/(rows*1080));
     if(!(k>0)||!isFinite(k))k=.3;
     cells.forEach(function(c){
       c.cell.style.width=(1080*k)+'px';c.cell.style.height=(1080*k)+'px';
@@ -404,7 +369,7 @@ const SAMPLE={topic:'IN_THE_LOOP.MD',slides:[
     popSlide(i,e);
   });
 
-  // ---- popup (docked bottom-left, above the bar peek) ------------------------
+  // ---- popup: takes the side panel over while something is selected ------------
   var pop=document.createElement('div');pop.id='sed-pop';document.body.appendChild(pop);
   function closePop(){pop.classList.remove('open');pop.innerHTML='';}
   function openPop(title){
@@ -467,9 +432,8 @@ const SAMPLE={topic:'IN_THE_LOOP.MD',slides:[
   });
   document.addEventListener('keydown',function(e){if(e.key==='Escape')closePop();});
 
-  // ---- bottom bar (uniform with the Studio schedule bar) ---------------------
+  // ---- controls: studio/shell.css draws them as the side panel ----------------
   var bar=document.createElement('div');bar.id='sed-bar';
-  var brand=document.createElement('span');brand.className='brand';brand.innerHTML='Pietro<sup>.works</sup> — slides editor';bar.appendChild(brand);
   var loadInput=document.createElement('input');loadInput.type='file';loadInput.accept='application/json,.json';loadInput.style.display='none';
   loadInput.addEventListener('change',function(e){
     var f=e.target.files&&e.target.files[0];loadInput.value='';if(!f)return;
@@ -483,21 +447,21 @@ const SAMPLE={topic:'IN_THE_LOOP.MD',slides:[
   });
   bar.appendChild(loadInput);
   function bbtn(label,fn,cls){var b=document.createElement('button');b.type='button';b.className='sed-btn'+(cls?' '+cls:'');b.textContent=label;b.onclick=fn;return b;}
-  bar.appendChild(bbtn('Load .json',function(){loadInput.click();}));
-  bar.appendChild(bbtn('Copy JSON',copyJson,'primary'));
-  bar.appendChild(bbtn('Download .json',downloadJson));
+  bar.appendChild(bbtn('Open a deck',function(){loadInput.click();}));
+  bar.appendChild(bbtn('Copy deck',copyJson));
+  bar.appendChild(bbtn('Save deck',downloadJson));
   // Render goes to work/ with a slug, title and caption, so the deck can be reviewed and then delivered
   var post=document.createElement('form');post.id='sed-post';
-  post.innerHTML='<input name="slug" placeholder="slug, like fail-loud" required pattern="[a-z0-9]+(-[a-z0-9]+)*"><input name="title" placeholder="title" required><textarea name="caption" placeholder="caption" rows="7" required></textarea><button class="sed-btn primary">Render for review</button>';
+  post.innerHTML='<input name="slug" placeholder="slug, like fail-loud" required pattern="[a-z0-9]+(-[a-z0-9]+)*"><input name="title" placeholder="title" required><textarea name="caption" placeholder="caption" rows="7" required></textarea><button class="primary">Render for review</button>';
   post.onsubmit=function(ev){
-    ev.preventDefault(); toast('rendering deck…');
+    ev.preventDefault(); var go=post.querySelector('.primary'); if(go.disabled)return; go.disabled=true; toast('Rendering. This takes a moment.',60000);
     fetch('/api/render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'slides',spec:D,slug:post.elements.slug.value,title:post.elements.title.value,caption:post.elements.caption.value})})
-      .then(function(r){return r.json();}).then(function(d){toast(d.ok?('staged in '+d.staged+' · after review: '+d.next):('render failed: '+(d.error||d.log||'').slice(-200)),12000);if(d.ok)post.classList.remove('open');})
-      .catch(function(){toast('needs the Studio server — open via Studio.command');});
+      .then(function(r){return r.json();}).then(function(d){toast(d.ok?('Ready to review in '+d.staged+'. When it is good, run: '+d.next):('It could not be rendered. '+(d.error||d.log||'').slice(-200)),12000);if(d.ok){post.classList.remove('open');opener.textContent='Render for review';}})
+      .catch(function(){toast('This needs the Studio server. Open Studio.command first.',6000);}).then(function(){go.disabled=false;});
   };
   bar.appendChild(post);
-  bar.appendChild(bbtn('Render…',function(){post.classList.toggle('open');}));
   bar.appendChild(bbtn('Reset',function(){D=clone(window.__deck||SAMPLE);buildCells(D.slides.length);fit();render();closePop();toast('reset to the loaded deck');}));
+  var opener=bbtn('Render for review',function(){this.textContent=post.classList.toggle('open')?'Not yet':'Render for review';if(post.classList.contains('open'))post.elements.slug.focus();},'primary');bar.appendChild(opener);
   document.body.appendChild(bar);
 
   var toastEl=document.createElement('div');toastEl.id='sed-toast';document.body.appendChild(toastEl);
@@ -508,8 +472,8 @@ const SAMPLE={topic:'IN_THE_LOOP.MD',slides:[
   function copyJson(){
     var t=deckJson();
     if(navigator.clipboard&&navigator.clipboard.writeText)
-      navigator.clipboard.writeText(t).then(function(){toast('deck JSON copied');},function(){toast('copy failed — use Download .json');});
-    else toast('copy failed — use Download .json');
+      navigator.clipboard.writeText(t).then(function(){toast('deck JSON copied');},function(){toast('copy failed — use Save deck');});
+    else toast('copy failed — use Save deck');
   }
   function downloadJson(){
     var b=new Blob([deckJson()],{type:'application/json'});
@@ -529,18 +493,6 @@ const SAMPLE={topic:'IN_THE_LOOP.MD',slides:[
   })();
 
   window.__slidesEditor={get deck(){return D;},render:render};
-})();
-</script>
-<script>
-// floating back-to-Studio arrow — editor/preview chrome only, never on the render path
-(function(){
-  if(new URLSearchParams(location.search).has('headless')||navigator.webdriver===true||/\bHeadless/.test(navigator.userAgent||''))return;
-  if(location.protocol!=='http:'&&location.protocol!=='https:')return;
-  var a=document.createElement('a');a.id='pw-back';a.href='/';a.title='Back to Studio';a.textContent='\u2190';
-  a.style.cssText="position:fixed;top:16px;left:16px;z-index:600;width:40px;height:40px;display:flex;align-items:center;justify-content:center;font:500 17px/1 'DM Mono',monospace;color:#9fb0d0;text-decoration:none;background:rgba(6,10,19,.72);border:1px solid rgba(120,200,255,.3);border-radius:50%;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transition:.15s;";
-  a.onmouseenter=function(){a.style.color='#04121a';a.style.background='#39e8ff';a.style.borderColor='#39e8ff';};
-  a.onmouseleave=function(){a.style.color='#9fb0d0';a.style.background='rgba(6,10,19,.72)';a.style.borderColor='rgba(120,200,255,.3)';};
-  document.body.appendChild(a);
 })();
 </script>
 </body></html>

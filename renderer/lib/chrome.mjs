@@ -3,7 +3,7 @@
  * assets, a throwaway Chrome driven over CDP, and a page opened at a fixed size. Each renderer keeps
  * its own spec, its own waits and its own way of taking the picture.
  *
- * Posting to LinkedIn does not use this: tools/linkedin-core.mjs drives a visible Chrome with a login.
+ * Posting does not use this: posts go through Buffer (tools/buffer.mjs).
  */
 import { createServer } from 'node:http';
 import { access, mkdtemp, readFile, rm, stat } from 'node:fs/promises';

@@ -4,165 +4,120 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pietro Studio</title>
-<style>
-@font-face{font-family:'Clash Display';src:url('/renderer/fonts/clash-600.woff2') format('woff2');font-weight:600;font-display:swap;}
-@font-face{font-family:'Clash Display';src:url('/renderer/fonts/clash-700.woff2') format('woff2');font-weight:700;font-display:swap;}
-</style>
 <link rel="stylesheet" href="/renderer/fonts/dm.local.css">
+<link rel="stylesheet" href="/studio/studio.css">
 <style>
-  :root{--ink:#eef4ff;--muted:#9fb0d0;--dim:#6b7da0;--cyan:#39e8ff;--green:#00ff99;--purple:#a855f7;
-    --line:rgba(180,205,255,.14);--line2:rgba(120,200,255,.3);}
-  *{box-sizing:border-box;margin:0;padding:0;}
-  html,body{height:100%;}
-  body{background:#04070d;color:var(--ink);font-family:'DM Sans',system-ui,sans-serif;overflow:hidden;}
-  .photo{position:fixed;inset:0;pointer-events:none;z-index:-2;
-    background:url('/renderer/fluxogram-bg.jpg') 50% 32%/cover no-repeat;
-    opacity:.38;filter:saturate(.7) contrast(1.05) brightness(.9);}
-  .glow{position:fixed;inset:0;pointer-events:none;z-index:-1;background:
-    linear-gradient(180deg,rgba(4,7,13,.78) 0%,rgba(4,7,13,.42) 30%,rgba(4,7,13,.5) 65%,rgba(4,7,13,.88) 100%),
-    radial-gradient(ellipse 55% 45% at 18% 0%, rgba(57,232,255,.1), transparent 60%),
-    radial-gradient(ellipse 45% 40% at 88% 100%, rgba(168,85,247,.08), transparent 60%),
-    radial-gradient(120% 130% at 74% 40%, transparent 40%, rgba(4,7,13,.55) 100%);}
-  .frame{position:fixed;inset:16px;border:1px solid var(--line);border-radius:10px;pointer-events:none;}
-  .wrap{position:relative;max-width:1280px;height:100vh;margin:0 auto;display:flex;flex-direction:column;
-    padding:clamp(22px,4.5vh,44px) 44px clamp(18px,3.5vh,34px);}
-  header{display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap;
-    font-family:'DM Mono',monospace;font-size:14px;letter-spacing:.14em;}
-  .kick{display:inline-flex;align-items:center;gap:10px;color:#eaf3ff;border:1px solid var(--line2);
-    border-radius:100px;padding:8px 16px;text-transform:uppercase;background:rgba(6,10,18,.4);}
-  .kick .d{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 12px var(--green);}
-  .spine{text-transform:uppercase;color:var(--muted);}
-  .spine b{font-weight:500;background:linear-gradient(105deg,var(--cyan),var(--green) 52%,var(--purple));
-    -webkit-background-clip:text;background-clip:text;color:transparent;}
-  h1{font-family:'Clash Display',sans-serif;font-weight:600;font-size:clamp(30px,5.4vh,50px);line-height:1.02;
-    margin:clamp(16px,3.6vh,36px) 0 8px;color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.55);}
-  .sub{font-family:'DM Mono',monospace;font-size:13px;color:var(--muted);letter-spacing:.04em;margin-bottom:clamp(14px,3.2vh,30px);text-shadow:0 1px 10px rgba(0,0,0,.7);}
-  .sub b{color:#bfefff;font-weight:500;}
-  .grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-rows:1fr;gap:clamp(10px,1.8vh,16px);}
-  .grid>a.card:first-child{grid-column:span 2;}
-  a.card{display:flex;flex-direction:column;text-decoration:none;color:var(--ink);position:relative;min-height:0;
-    background:rgba(10,17,32,.74);border:1px solid var(--line);border-radius:16px;
-    padding:clamp(12px,2.2vh,20px) 22px clamp(10px,1.8vh,16px);backdrop-filter:blur(4px) saturate(1.05);
-    transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease;}
-  a.card:hover{transform:translateY(-3px);border-color:var(--line2);box-shadow:0 24px 60px -30px rgba(0,0,0,.9);}
-  a.card.hero{border:1.5px solid transparent;background:
-    linear-gradient(rgba(14,24,44,.92),rgba(14,24,44,.92)) padding-box,
-    linear-gradient(150deg,var(--cyan),var(--green) 50%,var(--purple)) border-box;
-    box-shadow:0 0 0 1px rgba(0,255,153,.06),0 26px 70px -28px rgba(0,180,140,.35);}
-  a.card.off{opacity:.5;pointer-events:none;}
-  .num{font-family:'DM Mono',monospace;font-size:13px;color:var(--dim);letter-spacing:.06em;}
-  .glyph{width:clamp(28px,4.4vh,40px);height:clamp(28px,4.4vh,40px);margin:clamp(5px,1.2vh,10px) 0 clamp(6px,1.4vh,12px);color:var(--cyan);filter:drop-shadow(0 0 14px rgba(57,232,255,.35));}
-  .hero .glyph{color:#fff;filter:drop-shadow(0 0 16px rgba(0,255,153,.5));}
-  .glyph svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;}
-  .name{font-family:'Clash Display',sans-serif;font-weight:600;font-size:clamp(19px,2.9vh,25px);line-height:1;color:#fff;}
-  .desc{margin-top:clamp(6px,1.3vh,11px);font-family:'DM Mono',monospace;font-size:clamp(10.5px,1.5vh,12.5px);line-height:1.5;color:#a9b8d4;}
-  .desc .hi{color:#bfefff;}
-  .desc .hg{color:#8affc9;}
-  .chip{margin-top:auto;padding-top:clamp(6px,1.4vh,12px);font-family:'DM Mono',monospace;font-size:10.5px;letter-spacing:.08em;color:var(--dim);text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-  .chip b{color:#8affc9;font-weight:500;}
-  .hero .chip b{background:linear-gradient(105deg,var(--cyan),var(--green) 55%,var(--purple));
-    -webkit-background-clip:text;background-clip:text;color:transparent;}
-  .arrow{position:absolute;top:22px;right:22px;font-family:'DM Mono',monospace;font-size:16px;color:var(--dim);transition:color .16s;}
-  a.card:hover .arrow{color:var(--cyan);}
-  footer{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:clamp(12px,2.6vh,24px);
-    font-family:'DM Mono',monospace;font-size:12.5px;letter-spacing:.05em;color:#8194b5;text-shadow:0 1px 10px rgba(0,0,0,.7);}
-  footer .value{color:#eaf3ff;}
-  footer .value b{font-weight:500;background:linear-gradient(105deg,var(--cyan),var(--green) 52%,var(--purple));
-    -webkit-background-clip:text;background-clip:text;color:transparent;}
-  @media (max-width:1000px){ body{overflow:auto;} .wrap{height:auto;min-height:100vh;}
-    .grid{grid-template-columns:repeat(auto-fit,minmax(260px,1fr));grid-auto-rows:auto;} a.card{min-height:170px;} }
+html,body{height:100%}
+body{overflow:hidden}
+.app{height:100%;overflow-x:clip;display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:32px 0 34px 48px}
+header{display:flex;align-items:center;gap:var(--s-5);padding-right:48px}
+header nav{margin-left:auto;white-space:nowrap;display:flex;gap:var(--s-5)}
+
+/* next out: words on the left, the pictures themselves queue up to the right */
+.next{position:relative;display:grid;grid-template-columns:minmax(0,37%) minmax(0,1fr);gap:clamp(28px,4vw,72px);align-items:center;min-height:0}
+.say{position:relative;z-index:2}
+.say .fact{font-size:13px;color:var(--s-mute)}
+.say .fact b{font-weight:500;color:var(--s-green)}
+h1{font:600 calc(var(--s-t5)*var(--fit,1))/1.04 var(--s-title);letter-spacing:-.015em;color:#fff;margin:18px 0 30px;text-wrap:balance;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden;padding-bottom:.08em}
+.do{display:flex;align-items:center;gap:var(--s-5)}
+.say.turn>*{animation:rise .6s var(--s-ease) both}.say.turn h1{animation-delay:.05s}.say.turn .do{animation-delay:.1s}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}}
+
+.queue{--big:min(50vh,31vw);position:relative;height:var(--big);align-self:center}
+.queue button{position:absolute;left:0;bottom:0;width:var(--big);height:var(--big);transform-origin:0 100%;transform:translate3d(calc(var(--x)*var(--big)),0,0) scale(var(--k));opacity:var(--o);
+  transition:transform .75s var(--s-ease),opacity .6s ease;pointer-events:var(--p,auto)}
+.queue span{position:absolute;inset:0;border-radius:calc(20px/var(--k));overflow:hidden;background:#0a1222;box-shadow:0 0 0 calc(1px/var(--k)) var(--s-line),0 50px 110px -50px #000;transition:box-shadow .3s}
+.queue img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.queue .whole img{object-fit:contain}
+.queue button:hover span,.queue button:focus-visible span{box-shadow:0 0 0 calc(1.5px/var(--k)) var(--s-line-2),0 50px 110px -50px rgba(57,232,255,.5)}
+.queue button:focus-visible{outline-offset:8px;outline-width:calc(2px/var(--k));border-radius:20px}
+.queue em{position:absolute;left:0;bottom:100%;transform-origin:0 100%;transform:scale(calc(1/var(--k)));padding-bottom:12px;font:400 12px var(--s-fact);letter-spacing:.04em;color:var(--s-mute);white-space:nowrap}
+.queue .now em{opacity:0}
+
+/* make: each maker is shown by the last thing it made */
+.make{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:20px;padding-right:48px}
+.make a{min-width:0}
+.make .pic{aspect-ratio:1.5}
+.make .pic img{object-position:50% 22%}
+.make .fluxogram{background:var(--s-well)}.make .fluxogram img{object-fit:contain}.make .tutorial img{object-position:50% 50%}.make .article img{object-position:0 50%}
+.make b{display:flex;align-items:baseline;gap:8px;margin-top:12px;font:600 15px/1.2 var(--s-title);color:var(--s-mute);transition:color var(--s-fast)}
+.make a:hover b,.make a:focus-visible b{color:#fff}
+.make b .fact{margin:0;font-size:11px}
+
+@media(max-width:1080px){.app{padding-left:28px}header,.make{padding-right:28px}.make{gap:14px}.make b .fact{display:none}}
+@media(max-width:760px){
+  html,body{height:auto}body{overflow:auto}
+  .app{display:block;padding:20px 0 48px 20px}header{padding-right:20px;gap:18px}header nav{gap:16px}
+  .next{display:flex;flex-direction:column;align-items:stretch;gap:28px;padding:64px 0 60px}.queue{--big:72vw;order:-1;align-self:stretch}.say{padding-right:20px}h1{font-size:calc(34px*var(--fit,1))}
+  .make{grid-template-columns:1fr 1fr;gap:24px 16px;padding-right:20px}.make b .fact{display:inline}
+}
+@media(max-height:700px) and (min-width:761px){.make .pic{aspect-ratio:2.1}h1{margin:12px 0 20px}}
 </style>
 </head>
 <body>
-<div class="photo"></div><div class="glow"></div><div class="frame"></div>
-<div class="wrap">
+<div class="light"></div>
+<div class="app">
   <header>
-    <span class="kick"><span class="d"></span>Pietro.works — Studio</span>
-    <span class="spine">generate · <b>gate</b> · ship</span>
+    <span class="mark"><i></i><span>Pietro<sup>.works</sup></span><b>Studio</b></span>
+    <nav aria-label="Studio"><a class="quiet" href="/dashboard.html">Schedule</a><a class="quiet" href="/showcase.html">Design system</a></nav>
   </header>
-  <h1>Control Room</h1>
-  <div class="sub" id="sub">every module of the pipeline, <b>one door</b></div>
-  <div class="grid">
-    <a class="card hero" href="/dashboard.html">
-      <span class="num">01</span><span class="arrow">→</span>
-      <div class="glyph"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/><path d="m9.5 15 2 2 3.5-3.5"/></svg></div>
-      <div class="name">Schedule</div>
-      <div class="desc">queue · drag week planner<br><span class="hg">books LinkedIn natively</span></div>
-      <div class="chip" id="chip-sched">open the calendar</div>
-    </a>
-    <a class="card" href="/renderer/fluxogram.html">
-      <span class="num">02</span><span class="arrow">→</span>
-      <div class="glyph"><svg viewBox="0 0 24 24"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg></div>
-      <div class="name">Fluxogram</div>
-      <div class="desc">on-canvas editor<br><span class="hi">click anything to edit</span></div>
-      <div class="chip" id="chip-fluxogram">6-card flow diagrams</div>
-    </a>
-    <a class="card" href="/renderer/news.html">
-      <span class="num">03</span><span class="arrow">→</span>
-      <div class="glyph"><svg viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg></div>
-      <div class="name">News</div>
-      <div class="desc">daily feed modules<br>two variations, gated</div>
-      <div class="chip" id="chip-news">template preview</div>
-    </a>
-    <a class="card" href="/renderer/slides.html">
-      <span class="num">04</span><span class="arrow">→</span>
-      <div class="glyph"><svg viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg></div>
-      <div class="name">Slides</div>
-      <div class="desc">carousel decks<br>pdf + cover, fit-measured</div>
-      <div class="chip" id="chip-slides">template preview</div>
-    </a>
-    <a class="card" href="/renderer/article.html">
-      <span class="num">05</span><span class="arrow">→</span>
-      <div class="glyph"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M4 17l4.5-4.5 3.5 3.5 3-3 5 5"/></svg></div>
-      <div class="name">Article</div>
-      <div class="desc">long-form covers<br>1920×1080, two banners</div>
-      <div class="chip" id="chip-article">template preview</div>
-    </a>
-    <a class="card" href="/renderer/tutorial.html">
-      <span class="num">06</span><span class="arrow">→</span>
-      <div class="glyph"><svg viewBox="0 0 24 24"><path d="m3 7 2 2 4-4"/><path d="m3 17 2 2 4-4"/><line x1="13" y1="6" x2="21" y2="6"/><line x1="13" y1="12" x2="21" y2="12"/><line x1="13" y1="18" x2="21" y2="18"/></svg></div>
-      <div class="name">Tutorial</div>
-      <div class="desc">step-by-step cards<br>2160 square, spec-driven</div>
-      <div class="chip" id="chip-tutorial">open the template</div>
-    </a>
-    <a class="card" href="/renderer/quote.html">
-      <span class="num">07</span><span class="arrow">→</span>
-      <div class="glyph"><svg viewBox="0 0 24 24"><path d="M10 7H6a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h2v1a3 3 0 0 1-3 3"/><path d="M20 7h-4a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h2v1a3 3 0 0 1-3 3"/></svg></div>
-      <div class="name">Quote</div>
-      <div class="desc">quote library cards<br>2160 square, <span class="hi">one tsv row each</span></div>
-      <div class="chip" id="chip-quote">browse the library</div>
-    </a>
-    <a class="card" href="/renderer/linkedin-banner.dark.html">
-      <span class="num">08</span><span class="arrow">→</span>
-      <div class="glyph"><svg viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="10" rx="1.5"/><circle cx="6.5" cy="17" r="2.5"/><line x1="11" y1="11" x2="19" y2="11"/><line x1="11" y1="14" x2="16" y2="14"/></svg></div>
-      <div class="name">Banner</div>
-      <div class="desc">LinkedIn profile cover<br>dark + light, 1584×396</div>
-      <div class="chip" id="chip-banner">profile asset · not queued</div>
-    </a>
-    <a class="card" href="/renderer/pdf-report/showcase.html">
-      <span class="num">09</span><span class="arrow">→</span>
-      <div class="glyph"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/></svg></div>
-      <div class="name">Reports</div>
-      <div class="desc">branded PDF documents<br>A4, <span class="hi">dark + light</span></div>
-      <div class="chip" id="chip-reports">template · not queued</div>
-    </a>
-  </div>
-  <footer>
-    <span>one queue · one calendar · one gate</span>
-    <span class="value" id="foot">nothing ships that <b>fails a check</b></span>
-  </footer>
+  <main class="next">
+    <section class="say" id="say" aria-live="polite"></section>
+    <section class="queue" id="queue" aria-label="Going out next"></section>
+  </main>
+  <nav class="make" id="make" aria-label="Make"></nav>
 </div>
-<script>
-fetch('/api/data',{cache:'no-store'}).then(r=>{if(!r.ok)throw Object.assign(new Error('HTTP '+r.status),{live:true});return r.json();}).then(d=>{
-  const un=d.cards.filter(c=>c.status==='unscheduled'&&!c.manual_only).length;
-  const per=t=>d.cards.filter(c=>c.type===t).length;
-  const nx=(d.upcoming&&d.upcoming.news||[])[0];
-  document.getElementById('chip-sched').innerHTML='<b>'+un+'</b> unscheduled'+(nx?(' · next auto '+nx.replace(/ [A-Za-z_]+\/[A-Za-z_\/]+$/,'')):'');
-  for(const t of ['fluxogram','news','slides','article','tutorial','quote']){
-    const n=per(t); if(n)document.getElementById('chip-'+t).innerHTML='<b>'+n+'</b> in queue';
-  }
-  document.getElementById('sub').innerHTML='server live · '+d.cards.length+' assets indexed · <b>one door</b>';
-}).catch(e=>{ document.getElementById('sub').textContent=e.live?('server up but /api/data failed ('+e.message+') — check the Studio terminal'):'static mode — double-click Studio.command for the live server'; });
+<script type="module">
+import { $, el, MAKERS, HM, fmt, dayWord, upcoming, shelf, headline, lead, load, light } from '/studio/studio.js';
+// how far right, how big, how bright: the queue recedes
+const STEP = [[0, 1, 1], [1.055, .6, .92], [1.71, .38, .7], [2.145, .25, .48], [2.445, .17, .28]];
+let posts = [], booked = 0, at = 0, stories = [];
+
+function make() {
+  $('make').replaceChildren(...MAKERS.map(([type, name, page]) => {
+    const mine = stories.filter((s) => s.type === type), last = mine.reduce((m, s) => (lead(s).slot_iso > lead(m).slot_iso ? s : m), mine[0]), a = el('a', 'tile'), pic = el('span', `pic ${type}`), img = el('img'), b = el('b', '', name);
+    img.alt = ''; img.src = last ? lead(last).thumb : `/studio/img/${type}.jpg`;
+    a.href = `/renderer/${page}`; if (mine.length) b.append(el('span', 'fact', mine.length)); pic.append(img); a.append(pic, b); return a;
+  }));
+}
+function inWords(iso) {
+  const m = Math.round((Date.parse(iso) - Date.now()) / 6e4);
+  return m < 1 ? 'any moment' : m < 60 ? `in ${m} min` : m < 1440 ? `in ${Math.floor(m / 60)} h ${m % 60} min` : `in ${Math.round(m / 1440)} day${m < 2160 ? '' : 's'}`;
+}
+const due = (v) => `  ${dayWord(v.slot_iso)} ${fmt(v.slot_iso, HM)}, ${inWords(v.slot_iso)}`;
+function speak(parts) { const s = $('say'); s.replaceChildren(...parts); s.classList.remove('turn'); void s.offsetWidth; s.classList.add('turn'); }
+function link(text, href, cls) { const a = el('a', cls, text); a.href = href; return a; }
+function turn(i) {
+  at = Math.max(0, Math.min(posts.length - 1, i));
+  const { s, v } = posts[at];
+  [...$('queue').children].forEach((b, n) => { const k = n - at, [x, size, o] = k < 0 ? [-.12, .94, 0] : STEP[k] || [2.74, .14, 0];
+    b.style.cssText = `--x:${x};--k:${size};--o:${o};z-index:${40 - Math.abs(k)};${k < 0 || k > 4 ? '--p:none' : ''}`; b.className = k === 0 ? 'now' : ''; b.tabIndex = k === 0 ? 0 : -1;
+    if (k === 0 && !b.dataset.full && posts[n].v.media[0]) { b.dataset.full = 1; const big = new Image(); big.onload = () => { b.querySelector('img').src = big.src; }; big.src = posts[n].v.media[0]; } });
+  light(v.thumb);
+  const when = el('p', 'fact'); when.id = 'when'; when.append(el('b', '', at ? 'Then' : 'Next out'), due(v));
+  const act = el('div', 'do'); act.append(link(at ? 'Open this post' : 'Open the schedule', at ? `/dashboard.html#${v.post_id}` : '/dashboard.html', 'press'));
+  const ready = stories.filter((x) => shelf(x) === 'ready').length; act.append(el('span', 'fact', `${booked} booked, ${ready} ready`));
+  const words = headline(s, v), h = el('h1', '', words); h.style.setProperty('--fit', words.length > 110 ? .66 : words.length > 78 ? .8 : 1);   // a long line gets smaller type, never an ellipsis
+  speak([when, h, act]);
+}
+function nothing(head, text, href, label) { $('queue').replaceChildren(); const act = el('div', 'do'); if (label) act.append(link(label, href, 'press')); speak([el('p', 'fact', head), el('h1', '', text), act]); }
+
+addEventListener('keydown', (e) => { if (!posts.length || e.metaKey || e.ctrlKey || e.altKey) return; const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); const was = document.activeElement?.closest?.('.queue'); turn(at + d); if (was) $('queue').children[at].focus(); } });
+let rest = 0; $('queue').addEventListener('wheel', (e) => { if (Math.abs(e.deltaX) < Math.abs(e.deltaY)) return; e.preventDefault(); if (Date.now() < rest || Math.abs(e.deltaX) < 12) return; rest = Date.now() + 420; turn(at + Math.sign(e.deltaX)); }, { passive: false });
+let from = 0; $('queue').addEventListener('touchstart', (e) => { from = e.touches[0].clientX; }, { passive: true }); $('queue').addEventListener('touchend', (e) => { const d = e.changedTouches[0].clientX - from; if (Math.abs(d) > 40) turn(at - Math.sign(d)); });
+
+async function start() { try {
+  stories = (await load()).stories; make(); posts = upcoming(stories); booked = posts.length; posts.length = Math.min(booked, 14);
+  if (posts.length) {
+    $('queue').replaceChildren(...posts.map(({ s, v }, n) => { const b = el('button'), f = el('span', s.type === 'fluxogram' ? 'whole' : ''), i = el('img'); i.src = v.thumb; i.alt = ''; f.append(i);
+      b.append(f, el('em', '', `${dayWord(v.slot_iso)} ${fmt(v.slot_iso, HM)}`)); b.setAttribute('aria-label', headline(s, v)); b.onclick = () => (n === at ? (location.href = `/dashboard.html#${v.post_id}`) : turn(n)); return b; }));
+    turn(0);
+  } else { if (stories[0]) light(lead(stories[0]).thumb); nothing('Nothing is booked', 'Pick the next thing people will read.', '/dashboard.html', 'Open the schedule'); }
+} catch (e) { make(); nothing('Studio cannot read its posts', e.message === 'Failed to fetch' ? 'The Studio server is not running.' : e.message, '/', 'Try again'); } }
+await start();
+// the clock keeps going while the page stays open; once the next post is out, the queue moves up
+function tick() { if (document.hidden || !posts.length) return; if (Date.parse(posts[0].v.slot_iso) < Date.now()) start(); else $('when').lastChild.textContent = due(posts[at].v); }
+setInterval(tick, 3e4); addEventListener('visibilitychange', tick);
 </script>
 </body>
 </html>

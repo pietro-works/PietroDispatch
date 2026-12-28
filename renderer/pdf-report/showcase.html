@@ -3,6 +3,11 @@
 <head><meta charset="utf-8">
 <title>PDF report system · Pietro.works</title>
 <link rel="stylesheet" href="style.css">
+<script>
+// PACS0012 — on screen the controls and the way home come from studio/; a render never loads them — AGENTS.md (known sites, not exhaustive)
+if(!new URLSearchParams(location.search).has('headless')&&!navigator.webdriver&&!/\bHeadless/.test(navigator.userAgent)&&/^http/.test(location.protocol))
+  document.write('<link rel="stylesheet" href="/studio/shell.css"><script src="/studio/shell.js"><\/script>');
+</script>
 </head><body>
 <!-- Every page type and component in the system, each one describing itself.
      Copy blocks from here into a document; COMPONENTS.md and PAGES.md explain each. -->

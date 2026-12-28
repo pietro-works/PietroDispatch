@@ -1,0 +1,8 @@
+/* The mark: top left on every page, always the way home. The page or shell.css decides where it stands. */
+.mark{view-transition-name:mark;box-sizing:border-box;display:inline-flex;align-items:center;gap:10px;height:36px;padding:0 16px;font:500 13px/1 var(--s-fact);letter-spacing:.12em;text-transform:uppercase;text-decoration:none;white-space:nowrap;color:#eaf3ff;
+  border:1px solid var(--s-line-2);border-radius:var(--s-pill);background:rgba(6,10,18,.4);transition:border-color var(--s-fast)}
+a.mark:hover,a.mark:focus-visible{border-color:var(--s-cyan)}
+.mark i{width:8px;height:8px;border-radius:50%;background:var(--s-green);box-shadow:0 0 12px var(--s-green)}
+.mark sup{font-size:.62em;letter-spacing:.04em;text-transform:none;color:var(--s-cyan);margin-left:1px;line-height:0}
+.mark b{font-weight:400;color:var(--s-mute)}
+@media(max-width:760px){.mark{height:32px;padding:0 13px;font-size:11px}}

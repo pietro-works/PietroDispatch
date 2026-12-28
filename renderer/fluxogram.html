@@ -67,8 +67,7 @@
 </style>
 <style id="ed-style">
   /* ---- on-canvas editor chrome (never built on the headless render path) ---- */
-  body.ed2{height:100vh;margin:0;overflow:hidden;display:flex;align-items:center;justify-content:center;
-    background:radial-gradient(ellipse 80% 60% at 50% 0%,rgba(20,30,60,.5),transparent 60%),linear-gradient(160deg,#05080f,#070b16 60%,#060a12);}
+  body.ed2{height:100vh;margin:0;overflow:hidden;display:flex;align-items:center;justify-content:center;}
   #ed-stage{position:relative;flex:0 0 auto;}
   #ed-stage #diagram{transform-origin:top left;box-shadow:0 40px 120px -40px rgba(0,0,0,.9);}
   #diagram .ed-editing{outline:1.5px dashed rgba(57,232,255,.85);outline-offset:3px;cursor:text;min-width:12px;}
@@ -76,70 +75,12 @@
   body.ed2 #diagram .kick,body.ed2 #diagram .flow,body.ed2 #diagram .name,body.ed2 #diagram .num,
   body.ed2 #diagram .lines,body.ed2 #diagram .tag,body.ed2 #diagram footer span,body.ed2 #diagram .glyph,
   body.ed2 #diagram .arr,body.ed2 #diagram .card{cursor:pointer;}
-  /* popup */
-  #ed-pop{position:fixed;z-index:300;left:20px;bottom:34px;min-width:210px;max-width:330px;background:rgba(8,13,26,.96);border:1px solid rgba(120,200,255,.3);
-    border-radius:12px;padding:12px 13px;box-shadow:0 20px 60px -18px rgba(0,0,0,.85);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
-    font-family:'DM Mono',monospace;font-size:11px;color:#9fb0d0;display:none;}
-  #ed-pop.open{display:block;}
-  #ed-pop h4{font-size:10px;font-weight:500;letter-spacing:.16em;text-transform:uppercase;color:var(--cyan);margin:0 0 4px;display:flex;justify-content:space-between;align-items:center;gap:14px;}
-  #ed-pop h4 .x{cursor:pointer;color:#6b7da0;font-size:12px;}
-  #ed-pop h4 .x:hover{color:#fff;}
-  .edp-row{display:flex;align-items:center;gap:7px;margin-top:8px;flex-wrap:wrap;}
-  .edp-lab{min-width:46px;color:#6b7da0;letter-spacing:.04em;}
-  .edp-chip{width:20px;height:20px;border-radius:6px;border:1px solid rgba(180,205,255,.3);cursor:pointer;padding:0;}
-  .edp-chip.sel{outline:2px solid var(--cyan);outline-offset:1px;}
-  .edp-chip.none{background:linear-gradient(135deg,#26344e 44%,#f87171 50%,#26344e 56%);}
-  #ed-pop input[type=range]{flex:1;accent-color:var(--cyan);min-width:70px;}
-  .edp-val{min-width:36px;text-align:right;color:#9fb0d0;}
-  .edp-btn{font-family:'DM Mono',monospace;font-size:11px;color:#eef4ff;background:rgba(120,160,230,.1);
-    border:1px solid rgba(120,160,230,.3);border-radius:7px;padding:5px 9px;cursor:pointer;}
-  .edp-btn:hover{border-color:var(--cyan);}
-  .edp-btn:disabled{opacity:.3;cursor:default;}
-  #ed-pop input[type=text]{flex:1;font-family:'DM Mono',monospace;font-size:11px;color:#eef4ff;background:rgba(6,10,18,.8);
-    border:1px solid rgba(120,160,230,.25);border-radius:7px;padding:5px 8px;outline:none;min-width:110px;}
-  #ed-pop input[type=text]:focus{border-color:var(--cyan);}
-  .edp-check{display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:#9fb0d0;}
-  .edp-check input{accent-color:var(--green);}
-  .edp-bgs{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:8px;max-height:132px;overflow:auto;}
-  .edp-bg{height:26px;border-radius:5px;border:1px solid rgba(120,160,230,.25);cursor:pointer;background-size:cover;background-position:center;
-    font-size:8px;color:#cfe0ff;display:flex;align-items:flex-end;justify-content:center;overflow:hidden;text-shadow:0 1px 3px #000;padding:0;}
-  .edp-bg.sel{outline:2px solid var(--green);}
-  /* glyph grid modal */
-  #ed-picker{position:fixed;inset:0;z-index:400;display:none;align-items:center;justify-content:center;background:rgba(3,5,10,.72);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);}
-  #ed-picker.open{display:flex;}
-  .ed-picker-box{width:min(700px,92vw);max-height:78vh;overflow:auto;background:#0a0f1e;border:1px solid rgba(120,160,230,.28);border-radius:16px;padding:18px;}
-  .ed-picker-box h3{font-family:'DM Mono',monospace;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--cyan);margin:0 0 14px;display:flex;justify-content:space-between;align-items:center;}
-  .ed-glyph-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:10px;}
-  .ed-glyph-cell{display:flex;flex-direction:column;align-items:center;gap:7px;padding:11px 6px;cursor:pointer;border:1px solid rgba(120,160,230,.16);border-radius:10px;background:rgba(6,10,18,.5);}
-  .ed-glyph-cell:hover{border-color:var(--cyan);}
-  .ed-glyph-cell.sel{border-color:var(--green);}
-  .ed-glyph-cell .glyph{width:32px;height:32px;margin:0;filter:none;color:var(--cyan);}
-  .ed-glyph-cell .glyph svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;}
-  .ed-glyph-cell .glyph.filled svg{fill:currentColor;stroke:currentColor;stroke-width:150;}
-  .ed-glyph-cell span{font-family:'DM Mono',monospace;font-size:10px;color:#9fb0d0;}
-  /* bottom slide-up bar — same system as the Studio schedule bar (full-width, blur, ghost + gradient primary) */
-  #ed-bar{position:fixed;left:0;right:0;bottom:0;z-index:250;display:flex;align-items:center;gap:10px;
-    padding:20px 26px 14px;background:rgba(6,10,19,.9);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
-    border-top:1px solid rgba(180,205,255,.14);transform:translateY(calc(100% - 14px));transition:transform .25s ease;}
-  #ed-bar:hover,#ed-bar:focus-within,#ed-bar.up{transform:translateY(0);}
-  #ed-bar::before{content:'';position:absolute;top:5px;left:50%;transform:translateX(-50%);width:44px;height:3px;border-radius:2px;background:rgba(159,176,208,.4);}
-  #ed-bar .brand{font-family:'DM Mono',monospace;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#fff;margin-right:auto;white-space:nowrap;}
-  #ed-bar .brand sup{color:var(--cyan);font-size:.6em;text-transform:none;}
-  .ed-btn{display:inline-flex;align-items:center;gap:6px;font-family:'DM Mono',monospace;font-size:12px;letter-spacing:.04em;font-weight:500;
-    border:1px solid rgba(120,200,255,.3);background:transparent;color:#9fb0d0;border-radius:10px;
-    padding:10px 16px;cursor:pointer;transition:.12s;white-space:nowrap;}
-  .ed-btn:hover{color:#eef4ff;border-color:var(--cyan);}
-  .ed-btn.primary{background:linear-gradient(105deg,var(--cyan),#5fefff);color:#04121a;border:none;font-weight:600;}
-  .ed-btn.primary:hover{filter:brightness(1.1);color:#04121a;}
-  .ed-btn.g{border-color:rgba(57,232,255,.36);}
-  .ed-btn.g .grad2{background:linear-gradient(105deg,#39e8ff,#00ff99 52%,#a855f7);-webkit-background-clip:text;background-clip:text;color:transparent;font-weight:600;}
-  /* toast */
-  #ed-post{display:none;position:absolute;right:20px;bottom:calc(100% + 10px);width:360px;flex-direction:column;gap:8px;padding:14px;background:#0b1424;border:1px solid rgba(120,200,255,.3);border-radius:12px;}
-  #ed-post.open{display:flex;}
-  #ed-post input,#ed-post textarea{font:13px/1.45 'DM Mono',monospace;color:#eaf3ff;background:#060a12;border:1px solid rgba(120,200,255,.24);border-radius:8px;padding:9px 11px;}
-  #ed-toast{position:fixed;left:50%;top:20px;transform:translateX(-50%) translateY(-8px);z-index:500;font-family:'DM Mono',monospace;font-size:12px;color:#eaf3ff;background:rgba(10,17,32,.94);border:1px solid rgba(120,200,255,.3);border-radius:10px;padding:9px 15px;opacity:0;pointer-events:none;transition:.25s;}
-  #ed-toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
 </style>
+<script>
+// PACS0012 — on screen the controls and the way home come from studio/; a render never loads them — AGENTS.md (known sites, not exhaustive)
+if(!new URLSearchParams(location.search).has('headless')&&!navigator.webdriver&&!/\bHeadless/.test(navigator.userAgent)&&/^http/.test(location.protocol))
+  document.write('<link rel="stylesheet" href="/studio/shell.css"><script src="/studio/shell.js"><\/script>');
+</script>
 </head>
 <body>
 <div id="diagram">
@@ -328,7 +269,7 @@ renderFluxo(window.__FLUXO || DEFAULT);
     });
     return o;
   }
-  // Load a past spec (the shape fluxogram.mjs consumes / Copy JSON emits) into the editor.
+  // Load a past spec (the shape fluxogram.mjs consumes / Copy spec emits) into the editor.
   function importSpec(spec){
     if(!spec||!Array.isArray(spec.cards)||!spec.cards.length)throw new Error('no cards[] in file');
     freshState();
@@ -367,7 +308,8 @@ renderFluxo(window.__FLUXO || DEFAULT);
   diagram.parentNode.insertBefore(stage,diagram);
   stage.appendChild(diagram);
   function fit(){
-    var k=Math.min((innerWidth-56)/1600,(innerHeight-72)/548);
+    var room=window.studioStage?studioStage():{w:innerWidth-56,h:innerHeight-72};
+    var k=Math.min(room.w/1600,room.h/548);
     if(!(k>0)||!isFinite(k))k=.5;
     stage.style.width=(1600*k)+'px'; stage.style.height=(548*k)+'px';
     diagram.style.transform='scale('+k+')';
@@ -611,9 +553,8 @@ renderFluxo(window.__FLUXO || DEFAULT);
   function closePicker(){picker.classList.remove('open');pickerFor=-1;}
   function pickGlyph(name){if(pickerFor<0)return;S.cards[pickerFor].glyph=name;closePicker();render();}
 
-  // ---- bottom slide-up bar ---------------------------------------------------
+  // ---- controls: studio/shell.css draws them as the side panel ----------------
   var bar=el('div',{id:'ed-bar'});
-  var brand=el('span',{class:'brand'}); brand.innerHTML='Pietro<sup>.works</sup> fluxogram'; bar.appendChild(brand);
   var loadInput=document.createElement('input'); loadInput.type='file'; loadInput.accept='application/json,.json'; loadInput.style.display='none';
   loadInput.addEventListener('change',function(e){
     var f=e.target.files&&e.target.files[0]; loadInput.value=''; if(!f)return;
@@ -623,23 +564,22 @@ renderFluxo(window.__FLUXO || DEFAULT);
   });
   bar.appendChild(loadInput);
   function bbtn(label,fn,cls){var b=document.createElement('button');b.type='button';b.className='ed-btn'+(cls?' '+cls:'');b.textContent=label;b.onclick=fn;return b;}
-  bar.appendChild(bbtn('Load .json',function(){loadInput.click();}));
-  bar.appendChild(bbtn('Copy JSON',copyJson,'primary'));
-  bar.appendChild(bbtn('Download .json',downloadJson));
-  var pngB=document.createElement('button'); pngB.type='button'; pngB.className='ed-btn g';
-  pngB.innerHTML='<span class="grad2">⬇ Download PNG</span>'; pngB.onclick=downloadPng; bar.appendChild(pngB);
+  bar.appendChild(bbtn('Open a spec',function(){loadInput.click();}));
+  bar.appendChild(bbtn('Copy spec',copyJson));
+  bar.appendChild(bbtn('Save spec',downloadJson));
+  bar.appendChild(bbtn('Download PNG',downloadPng));
   // Render goes to work/ with a slug, title and caption, so the post can be reviewed and then delivered
   var post=el('form',{id:'ed-post'});
-  post.innerHTML='<input name="slug" placeholder="slug, like pick-the-loop" required pattern="[a-z0-9]+(-[a-z0-9]+)*"><input name="title" placeholder="title" required><textarea name="caption" placeholder="caption" rows="7" required></textarea><button class="ed-btn primary">Render for review</button>';
+  post.innerHTML='<input name="slug" placeholder="slug, like pick-the-loop" required pattern="[a-z0-9]+(-[a-z0-9]+)*"><input name="title" placeholder="title" required><textarea name="caption" placeholder="caption" rows="7" required></textarea><button class="primary">Render for review</button>';
   post.onsubmit=function(ev){
-    ev.preventDefault(); toast('rendering…');
+    ev.preventDefault(); var go=post.querySelector('.primary'); if(go.disabled)return; go.disabled=true; toast('Rendering. This takes a moment.',60000);
     fetch('/api/render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'fluxogram',spec:exportSpec(),slug:post.elements.slug.value,title:post.elements.title.value,caption:post.elements.caption.value})})
-      .then(function(r){return r.json();}).then(function(d){toast(d.ok?('staged in '+d.staged+' · after review: '+d.next):('render failed: '+(d.error||d.log||'').slice(-200)),12000);if(d.ok)post.classList.remove('open');})
-      .catch(function(){toast('needs the Studio server — open via Studio.command');});
+      .then(function(r){return r.json();}).then(function(d){toast(d.ok?('Ready to review in '+d.staged+'. When it is good, run: '+d.next):('It could not be rendered. '+(d.error||d.log||'').slice(-200)),12000);if(d.ok){post.classList.remove('open');opener.textContent='Render for review';}})
+      .catch(function(){toast('This needs the Studio server. Open Studio.command first.',6000);}).then(function(){go.disabled=false;});
   };
   bar.appendChild(post);
-  bar.appendChild(bbtn('Render…',function(){post.classList.toggle('open');}));
   bar.appendChild(bbtn('Reset',function(){freshState();render();closePop();toast('reset to the default pipeline');}));
+  var opener=bbtn('Render for review',function(){this.textContent=post.classList.toggle('open')?'Not yet':'Render for review';if(post.classList.contains('open'))post.elements.slug.focus();},'primary');bar.appendChild(opener);
   document.body.appendChild(bar);
 
   var toastEl=el('div',{id:'ed-toast'}); document.body.appendChild(toastEl);
@@ -665,7 +605,7 @@ renderFluxo(window.__FLUXO || DEFAULT);
   function fallbackCopy(txt){
     var ta=document.createElement('textarea'); ta.value=txt; ta.style.position='fixed'; ta.style.opacity='0';
     document.body.appendChild(ta); ta.select();
-    try{document.execCommand('copy');toast('spec JSON copied');}catch(e){toast('copy failed — use Download .json');}
+    try{document.execCommand('copy');toast('spec JSON copied');}catch(e){toast('copy failed — use Save spec');}
     ta.remove();
   }
   function downloadJson(){
@@ -729,7 +669,7 @@ renderFluxo(window.__FLUXO || DEFAULT);
       var baseCss=document.getElementById('fx-style').textContent;
       // foreignObject can't composite backdrop-filter (the card right-edge clips) and rasterizes
       // at the SVG's declared size — so we render NATIVE 2x (no upscale = no blur) and flatten the
-      // glass to a solid fill. The pixel-perfect path is still Copy JSON -> fluxogram.mjs.
+      // glass to a solid fill. The pixel-perfect path is still Copy spec -> fluxogram.mjs.
       var W=1600,H=548,SC=2;
       var flatCss=
         '.card,.kick{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}'
@@ -750,14 +690,14 @@ renderFluxo(window.__FLUXO || DEFAULT);
         ctx.drawImage(img,0,0);
         try{
           cv.toBlob(function(blob){
-            if(!blob){toast('PNG failed — try Copy JSON');return;}
+            if(!blob){toast('PNG failed — try Copy spec');return;}
             triggerDownload(URL.createObjectURL(blob),'fluxogram.png'); toast('PNG downloaded');
           },'image/png');
-        }catch(e){toast('PNG blocked (serve over HTTP) — use Copy JSON');}
+        }catch(e){toast('PNG blocked (serve over HTTP) — use Copy spec');}
       };
-      img.onerror=function(){toast('PNG failed to rasterize — use Copy JSON');};
+      img.onerror=function(){toast('PNG failed to rasterize — use Copy spec');};
       img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
-    }).catch(function(){toast('PNG needs HTTP — use Copy JSON / fluxogram.mjs');});
+    }).catch(function(){toast('PNG needs HTTP — use Copy spec / fluxogram.mjs');});
   }
 
   // ---- small DOM helper ------------------------------------------------------
@@ -776,18 +716,6 @@ renderFluxo(window.__FLUXO || DEFAULT);
 
   // exposed for headless self-tests / tooling; harmless in the browser
   window.__fluxoEditor={ get state(){return S;}, exportSpec:exportSpec, importSpec:importSpec, specForRender:specForRender, render:render, G:G };
-})();
-</script>
-<script>
-// floating back-to-Studio arrow — editor/preview chrome only, never on the render path
-(function(){
-  if(new URLSearchParams(location.search).has('headless')||navigator.webdriver===true||/\bHeadless/.test(navigator.userAgent||''))return;
-  if(location.protocol!=='http:'&&location.protocol!=='https:')return;
-  var a=document.createElement('a');a.id='pw-back';a.href='/';a.title='Back to Studio';a.textContent='\u2190';
-  a.style.cssText="position:fixed;top:16px;left:16px;z-index:600;width:40px;height:40px;display:flex;align-items:center;justify-content:center;font:500 17px/1 'DM Mono',monospace;color:#9fb0d0;text-decoration:none;background:rgba(6,10,19,.72);border:1px solid rgba(120,200,255,.3);border-radius:50%;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transition:.15s;";
-  a.onmouseenter=function(){a.style.color='#04121a';a.style.background='#39e8ff';a.style.borderColor='#39e8ff';};
-  a.onmouseleave=function(){a.style.color='#9fb0d0';a.style.background='rgba(6,10,19,.72)';a.style.borderColor='rgba(120,200,255,.3)';};
-  document.body.appendChild(a);
 })();
 </script>
 </body></html>

@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Design system · Pietro Studio</title>
+<link rel="stylesheet" href="/renderer/fonts/dm.local.css">
+<link rel="stylesheet" href="/studio/studio.css">
+<style>
+body{overflow-x:clip}
+header{position:fixed;z-index:20;top:32px;left:48px;right:48px;display:flex;align-items:center;pointer-events:none}header>*{pointer-events:auto}
+header nav{margin-left:auto;display:flex;gap:var(--s-5)}
+.mark{background:rgba(6,10,18,.72);backdrop-filter:blur(12px)}h1 .spectrum{white-space:nowrap}
+
+/* opening: the claim, with the work standing behind it */
+.open{position:relative;height:100svh;min-height:640px;display:flex;flex-direction:column;justify-content:flex-end;padding:0 48px 8vh;overflow:clip}
+.wall{position:absolute;inset:-6% -4%;z-index:-1;display:grid;gap:18px;align-content:center;transform:rotate(-7deg) scale(1.16);-webkit-mask:linear-gradient(#000 25%,transparent 82%);mask:linear-gradient(#000 25%,transparent 82%)}
+.lane{display:flex;gap:18px;width:max-content;animation:drift 130s linear infinite}.lane:nth-child(even){animation-direction:reverse;animation-duration:170s}
+@keyframes drift{to{transform:translateX(calc(-50% - 9px))}}
+.lane img{width:clamp(150px,17.5vw,280px);aspect-ratio:1;object-fit:cover;border-radius:var(--s-r2);box-shadow:0 0 0 1px var(--s-line)}
+.open::after{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(4,7,13,.8),transparent 70%),linear-gradient(transparent 20%,rgba(4,7,13,.82) 76%,var(--s-bg))}
+h1{font:600 var(--s-t6)/.94 var(--s-title);letter-spacing:-.03em;color:#fff;max-width:8em}
+.open p{margin-top:28px;max-width:44ch;font-size:18px;color:var(--s-read)}
+
+section{max-width:1344px;margin:0 auto;padding:var(--s-8) 48px 0}
+h2{font:600 var(--s-t5)/1.03 var(--s-title);letter-spacing:-.015em;color:#fff;max-width:14em;text-wrap:balance}
+.lede{margin-top:20px;max-width:56ch;font-size:16.5px;color:var(--s-mute)}
+.stagebox{margin-top:var(--s-6)}
+
+/* rules: said once, large, and shown rather than argued */
+.rule{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(28px,7vw,120px);align-items:center;padding:clamp(56px,7vw,104px) 0;border-top:1px solid var(--s-line)}
+.rule:first-of-type{border-top:0}
+.rule h3{font:600 clamp(26px,2.9vw,42px)/1.08 var(--s-title);letter-spacing:-.01em;color:#fff;text-wrap:balance}
+.rule p{margin-top:16px;max-width:42ch;color:var(--s-mute)}
+.demo{position:relative;min-height:300px;display:grid;place-items:center;border-radius:var(--s-r3);background:rgba(8,14,27,.55);box-shadow:0 0 0 1px var(--s-line);padding:36px;overflow:hidden}
+.glowed{position:relative;width:240px}.glowed .pic{position:relative}.glowed::before{content:'';position:absolute;inset:-40%;background:var(--pic) center/cover;filter:blur(60px) saturate(1.6);opacity:0;transition:opacity 1s ease}.glowed.lit::before{opacity:.6}
+.lamps{position:absolute;left:0;right:0;bottom:20px;display:flex;justify-content:center;gap:10px}.lamps button{width:34px;height:34px;border-radius:9px;overflow:hidden;box-shadow:0 0 0 1px var(--s-line);opacity:.5;transition:.2s}.lamps button[aria-pressed=true]{opacity:1;box-shadow:0 0 0 2px var(--s-cyan)}.lamps img{width:100%;height:100%;object-fit:cover}
+.wrongright{display:grid;grid-template-columns:1fr 1fr;gap:28px;width:100%}.wrongright div{display:flex;flex-direction:column;gap:12px;align-items:flex-start}.wrongright .fact{margin-bottom:8px}
+.old{border:1px solid var(--s-line-2);border-radius:var(--s-pill);padding:7px 14px;font:12px var(--s-fact);color:var(--s-mute)}
+.say2{font-size:16px;line-height:1.5}.say2 s{display:block;color:var(--s-dim);text-decoration-color:rgba(248,113,113,.6);margin-bottom:10px;font-family:var(--s-fact);font-size:13px}
+
+/* tokens */
+.inks{display:grid;grid-template-columns:repeat(12,1fr);gap:14px}
+.ink{grid-column:span 3;height:190px;border-radius:var(--s-r2);padding:18px;display:flex;flex-direction:column;justify-content:flex-end;text-align:left;box-shadow:inset 0 0 0 1px var(--s-line);transition:transform var(--s-mid) var(--s-ease)}
+.ink:hover{transform:translateY(-3px)}.ink b{font:600 17px/1.2 var(--s-title)}.ink span{font:400 12px/1.5 var(--s-fact);opacity:.78}.ink.big{grid-column:span 6;height:250px}.ink.sm{grid-column:span 2;height:130px}.ink.sm b{font-size:14px}
+.voice{display:grid;grid-template-columns:200px minmax(0,1fr);gap:28px;align-items:baseline;padding:34px 0;border-top:1px solid var(--s-line)}.voice:first-child{border:0}
+.voice .fact{line-height:1.7}
+.v1{font:600 clamp(36px,6vw,88px)/1 var(--s-title);letter-spacing:-.02em;color:#fff}.v2{font-size:clamp(17px,1.7vw,22px);line-height:1.55;color:var(--s-read);max-width:46ch}.v3{font:400 clamp(15px,1.5vw,19px)/1.6 var(--s-fact);color:var(--s-mute)}
+.scale{display:flex;align-items:flex-end;gap:clamp(12px,2vw,28px);flex-wrap:wrap}.scale div{display:flex;flex-direction:column;gap:12px}.scale i{display:block;background:linear-gradient(180deg,rgba(57,232,255,.34),rgba(57,232,255,.06));border-radius:6px;box-shadow:inset 0 0 0 1px var(--s-line-2)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:clamp(28px,6vw,96px)}.pair h3,.parts h3{font:500 var(--s-t1) var(--s-fact);letter-spacing:.04em;color:var(--s-mute);margin-bottom:24px}
+.run{width:100%;text-align:left}.track{position:relative;height:56px;border-bottom:1px solid var(--s-line)}.track i{position:absolute;left:0;bottom:12px;width:32px;height:32px;border-radius:var(--s-r1);background:var(--s-press)}.track span{position:absolute;right:0;bottom:16px}
+.run.go .track i{animation:run var(--d) var(--s-ease) both}@keyframes run{to{left:calc(100% - 132px)}}
+
+/* parts, all of them the real ones */
+.parts{display:grid;grid-template-columns:repeat(6,1fr);gap:20px}.part{grid-column:span 2;min-height:250px;border-radius:var(--s-r3);background:rgba(8,14,27,.55);box-shadow:0 0 0 1px var(--s-line);padding:24px 28px 28px;display:flex;flex-direction:column}.part.w{grid-column:span 3}.part>div{flex:1;display:flex;align-items:center;justify-content:center;gap:24px;flex-wrap:wrap}.part>p{margin-top:18px;font-size:var(--s-t2);color:var(--s-dim)}
+.part .col{flex-direction:column;align-items:stretch;justify-content:center;gap:2px}
+
+/* makers: a long shelf of what comes out */
+.makers{margin-top:var(--s-6);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:36px 24px}.makers b{display:block;margin-top:14px;font:600 17px/1.2 var(--s-title);color:#fff}.makers .pic img{object-fit:cover}.makers .whole{background:var(--s-well)}.makers .whole img{object-fit:contain}.makers .fact{margin-top:4px}
+footer{max-width:1344px;margin:0 auto;padding:var(--s-8) 48px 72px;display:flex;align-items:baseline;gap:28px;flex-wrap:wrap}footer .fact{margin-left:auto}
+
+.in{opacity:0;transform:translateY(26px);transition:opacity .9s var(--s-ease),transform .9s var(--s-ease)}.in.seen{opacity:1;transform:none}
+@media(max-width:900px){header{top:20px;left:20px;right:20px}header nav a:first-child{display:none}.open{padding:0 20px 7vh}section,footer{padding-left:20px;padding-right:20px}.rule,.pair{grid-template-columns:1fr}.ink{grid-column:span 6;height:140px}.ink.big{grid-column:span 12;height:180px}.ink.sm{grid-column:span 4;height:104px;padding:12px}.voice{grid-template-columns:1fr;gap:14px}.part,.part.w{grid-column:span 6}.makers{grid-template-columns:1fr 1fr}.demo{padding:28px 20px}}
+@media(prefers-reduced-motion:reduce){.in{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<div class="light"></div>
+<header><a class="mark" href="/" title="Back to Studio"><i></i><span>Pietro<sup>.works</sup></span><b>Studio</b></a><nav><a class="quiet" href="/dashboard.html">Schedule</a></nav></header>
+
+<div class="open"><div class="wall" id="wall" aria-hidden="true"></div>
+  <h1>The picture is <span class="spectrum">the post.</span></h1>
+  <p>Everything in Studio steps back so the work can be seen. This page is built from the same parts it describes, so when a part changes, the page changes with it.</p>
+</div>
+
+<section id="rules">
+  <article class="rule in"><div><h3>Show the work, then get out of its way</h3><p>A post is recognised by its picture long before its title. The grid carries no badges, borders or buttons. Click the picture and the rest arrives.</p></div><div class="demo"><div id="d1" style="width:min(240px,100%)"></div></div></article>
+  <article class="rule in"><div><h3>The room takes its light from the picture</h3><p>The hub and the schedule have no fixed background. Studio blurs the picture that is up and lets it glow behind the page, so a red card makes a warm room. Try a few.</p></div><div class="demo" style="padding-bottom:80px"><div class="glowed lit" id="d2"><span class="pic"><img alt=""></span></div><div class="lamps" id="lamps"></div></div></article>
+  <article class="rule in"><div><h3>One bright button, and only one</h3><p>Cyan means go. If two things on a screen are bright, one of them is lying about how much it matters. Everything else is plain text that wakes up under the pointer.</p></div><div class="demo"><div class="wrongright"><div><span class="fact">Before</span><span class="old">Copy JSON</span><span class="old">Download .json</span><span class="old">Render…</span><span class="old">Reset</span></div><div><span class="fact">Now</span><button class="press">Render for review</button><button class="quiet">Copy spec</button><button class="quiet">Reset</button></div></div></div></article>
+  <article class="rule in"><div><h3>Nothing leaves without a click</h3><p>Posting is public and cannot be taken back quietly. So the question appears exactly where the button was, in words that say what will happen.</p></div><div class="demo"><div id="d4"></div></div></article>
+  <article class="rule in"><div><h3>Say it the way you would say it out loud</h3><p>No codes, no file paths, no status words from the database. If a line needs a manual, it gets rewritten.</p></div><div class="demo"><div class="say2"><s>ERR slot 2026-12-29T08:30Z already live-taken</s>Another post has that time.</div></div></article>
+</section>
+
+<section id="light"><h2 class="in">Dark ground, four lights, each with one job</h2><p class="lede in">Click a colour to copy its name.</p><div class="stagebox inks in" id="inks"></div></section>
+
+<section id="type"><h2 class="in">Three voices</h2><div class="stagebox in" id="voices">
+  <div class="voice"><span class="fact">Clash Display 600<br>Names and headlines</span><span class="v1">Speaks</span></div>
+  <div class="voice"><span class="fact">DM Sans 400<br>Anything you read</span><span class="v2">Explains. Captions, notes and buttons sit in this one, at a size you can read from a chair pushed back from the desk.</span></div>
+  <div class="voice"><span class="fact">DM Mono 400<br>Anything you check</span><span class="v3">Counts. 3 of 10, Tue 29 Dec, 09:00</span></div></div></section>
+
+<section id="space"><h2 class="in">Room to breathe is the layout</h2><p class="lede in">Seven steps of space do the work that boxes and lines used to do. Corners come in three sizes: small for a thumbnail, medium for a picture, large for a sheet.</p><div class="stagebox scale in" id="scale"></div>
+  <div class="stagebox pair in"><div><h3>Corners</h3><div class="scale" id="corners"></div></div><div><h3>Motion, one curve at three speeds. Click to run it.</h3><button class="run" id="run"><div class="track" style="--d:var(--s-fast)"><i></i><span class="fact">fast, a hover</span></div><div class="track" style="--d:var(--s-mid)"><i></i><span class="fact">mid, a tile</span></div><div class="track" style="--d:var(--s-slow)"><i></i><span class="fact">slow, a turn</span></div></button></div></div></section>
+
+<section id="parts"><h2 class="in">The parts</h2><p class="lede in">Few enough to remember. These are the live ones, so they respond.</p><div class="stagebox parts in" id="partlist"></div></section>
+
+<section id="makers"><h2 class="in">What it makes</h2><div class="makers in" id="shelf"></div></section>
+
+<footer><a class="press" href="/">Open Studio</a><span class="fact">tokens.css decides, studio.css and shell.css draw</span></footer>
+<div class="toast" id="toast" role="status"></div>
+<script type="module">
+import { $, el, NAMES, MAKERS, HM, fmt, dayWord, upcoming, shelf, placesUsed, headline, lead, load, light, toast, sure } from '/studio/studio.js';
+const css = getComputedStyle(document.documentElement), token = (n) => css.getPropertyValue(n).trim();
+
+// tokens are read from the page, never typed here twice
+const INKS = [['big', '--s-cyan', 'Go', 'the one bright button, focus, links under the pointer', 1], ['big', '--s-green', 'Alive', 'on, booked, next out', 1], ['', '--s-amber', 'Waiting', 'needs your click', 1], ['', '--s-red', 'Stopped', 'a try that failed', 1], ['', '--s-purple', 'Signature', 'only inside the spectrum'], ['', '--s-spectrum', 'Spectrum', 'one phrase per screen', 1],
+  ['sm', '--s-bg', 'Ground', ''], ['sm', '--s-raise', 'Raised', ''], ['sm', '--s-lift', 'Lifted', ''], ['sm', '--s-dim', 'Dim', '', 1], ['sm', '--s-mute', 'Mute', '', 1], ['sm', '--s-ink', 'Ink', '', 1]];
+$('inks').append(...INKS.map(([size, name, title, use, dark]) => { const b = el('button', `ink ${size}`); b.style.background = `var(${name})`; b.style.color = dark ? 'var(--s-on-press)' : 'var(--s-ink)'; b.append(el('b', '', title), el('span', '', use || token(name))); b.onclick = () => navigator.clipboard.writeText(`var(${name})`).then(() => toast(`Copied var(${name})`), () => toast(name)); return b; }));
+$('scale').append(...[1, 2, 3, 4, 5, 6, 7].map((n) => { const d = el('div'), i = el('i'); i.style.cssText = `width:var(--s-${n});height:var(--s-${n})`; d.append(i, el('span', 'fact', token(`--s-${n}`))); return d; }));
+$('corners').append(...[1, 2, 3].map((n) => { const d = el('div'), i = el('i'); i.style.cssText = `width:84px;height:84px;border-radius:var(--s-r${n})`; d.append(i, el('span', 'fact', token(`--s-r${n}`))); return d; }));
+$('run').onclick = () => { $('run').classList.remove('go'); void $('run').offsetWidth; $('run').classList.add('go'); };
+
+function askDemo(box) { const b = el('button', 'quiet', 'Post now'); box.replaceChildren(b); sure(b, 'Post it on LinkedIn right now?', 'Yes, post it', () => toast('Only a demo. Nothing was posted.')); }
+askDemo($('d4'));
+
+const seen = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('seen'); seen.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
+document.querySelectorAll('.in').forEach((e) => seen.observe(e));
+
+function tile(s, line) { const v = lead(s), b = el('button', 'tile'), p = el('span', 'pic'), i = el('img'); i.src = v.thumb; i.alt = headline(s, v); i.loading = 'lazy'; p.append(i); b.append(p); if (line) b.append(el('span', `fact ${line[1] || ''}`, line[0])); return b; }
+function part(title, wide, note, ...kids) { const p = el('div', `part${wide ? ' w' : ''}`), d = el('div'); d.append(...kids); p.append(el('h3', '', title), d, el('p', '', note)); return p; }
+
+try {
+  const { stories, limit } = await load(), shown = stories.filter((s) => s.type !== 'fluxogram'), pick = (t, n = 1) => stories.filter((s) => s.type === t).sort((a, b) => lead(b).slot_iso.localeCompare(lead(a).slot_iso)).slice(0, n);
+  const wall = shown.filter((s) => s.type !== 'quote').slice(0, 44); light(lead(stories[0]).thumb);
+  $('wall').append(...[0, 1, 2, 3].map((r) => { const row = wall.filter((_, i) => i % 4 === r), lane = el('div', 'lane'); lane.append(...[...row, ...row].map((s) => { const i = el('img'); i.src = lead(s).thumb; i.alt = ''; return i; })); return lane; }));
+  const news = pick('news', 9); $('d1').append(tile(news[1] || stories[0]));
+  const lamp = (s) => { const u = lead(s).thumb; $('d2').style.setProperty('--pic', `url("${u}")`); $('d2').querySelector('img').src = u; light(u); };
+  $('lamps').append(...[...news.slice(2, 6), ...pick('quote')].map((s, n, all) => { const b = el('button'), i = el('img'); i.src = lead(s).thumb; i.alt = ''; b.append(i); b.setAttribute('aria-label', `Light the room with: ${headline(s)}`); b.setAttribute('aria-pressed', n === 0); if (!n) $('d2').querySelector('img').src = lead(s).thumb, $('d2').style.setProperty('--pic', `url("${lead(s).thumb}")`); b.onclick = () => { lamp(s); [...$('lamps').children].forEach((x) => x.setAttribute('aria-pressed', x === b)); }; return b; }));
+
+  const tabs = ['Ready', 'Posted'].map((t, i) => { const b = el('button', 'tab', t); b.append(el('sup', '', stories.filter((s) => shelf(s) === t.toLowerCase()).length)); b.setAttribute('aria-selected', !i); b.role = 'tab'; b.onclick = () => tabs.forEach((x) => x.setAttribute('aria-selected', x === b)); return b; });
+  const line = el('div', 'col'); line.append(...upcoming(stories).slice(0, 2).map(({ s, v }) => { const b = el('button', `item${v.provider === 'linkedin' ? ' li' : ''}`), i = el('img'), m = el('span'); i.src = v.thumb; i.alt = ''; m.append(el('b', '', headline(s, v))); b.append(i, m, el('span', 'fact', `${dayWord(v.slot_iso)} ${fmt(v.slot_iso, HM)}`)); return b; }));
+  const slots = el('div', 'slots'), used = placesUsed(stories); slots.append(...Array.from({ length: limit }, (_, i) => el('i', i < used ? 'on' : '')), el('span', 'fact', `${used} of ${limit}`));
+  const press = el('button', 'press', 'Schedule'), off = el('button', 'press', 'Save'); off.disabled = true; press.onclick = () => toast('Only a demo. Nothing was booked.');
+  const sel = el('select', 'pick'); sel.setAttribute('aria-label', 'Type'); sel.append(...['All types', ...Object.values(NAMES)].map((n) => new Option(n))); const find = el('input', 'find'); find.type = 'search'; find.placeholder = 'Search'; find.setAttribute('aria-label', 'Search');
+  const tbox = el('div'); tbox.style.width = '150px'; tbox.append(tile(news[3] || stories[0])); const bad = el('div'); bad.style.width = '150px'; bad.append(tile(pick('quote')[0] || stories[0], ['Last try failed', 'bad']));
+  const ask = el('div'); askDemo(ask);
+  $('partlist').append(part('Tile', 1, 'A picture, and a line under it only when something needs saying.', tbox, bad), part('Going out', 1, 'Dimmed means LinkedIn holds it. Studio can only watch.', line),
+    part('Press', 0, 'One per view. It goes flat when there is nothing to save.', press, off), part('Shelves', 0, 'A heading you can click.', ...tabs), part('Places', 0, 'Buffer holds ten at a time.', slots),
+    part('Question', 0, 'It replaces the button it came from.', ask), part('Narrow it down', 0, 'Quiet until it is used.', sel, find), part('Mark', 0, 'Top left on every page, and always the way home.', document.querySelector('.mark').cloneNode(true)));
+  $('partlist').querySelector('.mark').style.viewTransitionName = 'none';
+
+  const WHY = { news: 'Something happened, in one card', slides: 'An idea that needs a few steps', fluxogram: 'A process on one wide line', article: 'The cover of a long read', tutorial: 'How to do it, picture by picture', quote: 'One sentence worth keeping', banner: 'The top of the LinkedIn profile', report: 'A branded PDF' };
+  $('shelf').append(...MAKERS.map(([t, n, page]) => { const s = stories.filter((x) => x.type === t).sort((a, b) => lead(b).slot_iso.localeCompare(lead(a).slot_iso))[0], a = el('a', 'tile'), p = el('span', `pic${['fluxogram', 'article', 'banner', 'report'].includes(t) ? ' whole' : ''}`), i = el('img'); i.src = s ? lead(s).thumb : `/studio/img/${t}.jpg`; i.alt = ''; i.loading = 'lazy'; a.href = `/renderer/${page}`; p.append(i); a.append(p, el('b', '', n), el('span', 'fact', WHY[t])); return a; }));
+} catch (e) { $('partlist').append(el('p', 'lede', `The live parts need the Studio server. ${e.message}`)); }
+</script>
+</body>
+</html>

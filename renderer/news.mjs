@@ -74,11 +74,9 @@ function headlineHtml(headline, highlight, keepTogether = false) {
   return html;
 }
 
-// PACS0008 — news.html doubles as an in-browser editor. Its `.dock` is static markup
-// (not built by the headless-gated editor IIFE), fixed to the viewport bottom and parked
-// at translateY(calc(100% - 14px)), so a 14px sliver of it (the top hairline and the
-// grab-handle pill) sits inside the viewport and paints into the element-clip capture.
-// The editor JS is headless-gated; this CSS is not, so the render path neutralizes it.
+// PACS0008 — news.html doubles as an in-browser editor and its `.dock` is static markup. The page
+// hides it and only the Studio shell shows it, on screen. This is the second guard: when the dock
+// was visible by default, a sliver of it was painted into every delivered card.
 // Injected once per page, before any card is shot. — AGENTS.md (known sites, not exhaustive)
 async function suppressEditorChrome(page) {
   await page('Runtime.evaluate', {

@@ -320,63 +320,15 @@
   .tut.exporting .add-slot{display:none;}
   .tut.exporting [data-ph]:empty::before{content:"" !important;}
 
-  /* ---------- controls / dock ---------- */
-  .ctrl-group{
-    display:inline-flex; align-items:center; gap:9px;
-    border:1px solid var(--line); background:rgba(255,255,255,.05);
-    border-radius:999px; padding:7px 14px;
-  }
-  .ctrl-group > label{font-family:"DM Mono",monospace; font-size:12px; color:var(--muted); white-space:nowrap;}
-  .seg{display:inline-flex; gap:3px; background:rgba(255,255,255,.04); border-radius:999px; padding:3px;}
-  .seg button{
-    min-width:26px; height:26px; padding:0 8px; border:none; cursor:pointer; border-radius:999px;
-    background:transparent; color:var(--muted); font-family:"DM Mono",monospace; font-size:13px; transition:.15s;
-  }
-  .seg button:hover{color:var(--ink);}
-  .seg button.on{background:var(--cyan); color:#04121a; font-weight:600;}
-  input[type=range]{accent-color:var(--cyan); width:96px;}
-  .meta{font-family:"DM Mono",monospace; color:var(--dim); font-size:13px;}
-  .ctrl-btn{
-    display:inline-flex; align-items:center; gap:8px;
-    font-family:'DM Mono',monospace; font-size:12px; letter-spacing:.04em; font-weight:500;
-    border:1px solid rgba(120,200,255,.3); background:transparent;
-    color:#9fb0d0; border-radius:10px; padding:10px 16px; cursor:pointer; transition:.12s;
-  }
-  .ctrl-btn:hover{background:color-mix(in srgb, var(--cyan) 14%, transparent);}
-  .ctrl-btn.primary{background:linear-gradient(105deg,var(--cyan),#5fefff); color:#04121a; border:none; font-weight:600;}
-  .ctrl-btn.primary:hover{filter:brightness(1.1); color:#04121a;}
-  .ctrl-btn.hl-btn .g{background-image:var(--grad-accent); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; font-weight:600;}
-
-  .dock{
-    position:fixed; bottom:0; left:0; right:0; z-index:200;
-    padding:20px 26px 14px;
-    display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px;
-    background:rgba(6,10,19,.9);
-    -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px);
-    border-top:1px solid rgba(180,205,255,.14);
-    transform:translateY(calc(100% - 14px));
-    transition:transform .3s ease;
-  }
-  .dock::before{content:'';position:absolute;top:5px;left:50%;transform:translateX(-50%);width:44px;height:3px;border-radius:2px;background:rgba(159,176,208,.4);}
-  .dock .pw-brand{font-family:'DM Mono',monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#fff;white-space:nowrap;pointer-events:none;margin-right:auto;}
-  .dock .pw-brand sup{color:var(--cyan);font-size:.6em;text-transform:none;}
-  /* compact single-row controls, same header shape as the fluxogram/slides bars */
-  .dock .ctrl-group{padding:4px 10px;gap:7px;}
-  .dock .ctrl-group label{font-size:10px;}
-  .dock .meta{font-size:11px;}
-  .dock input[type=range]{width:78px;}
-  .dock .ctrl-btn{padding:8px 12px;font-size:11px;gap:6px;}
-  .dock .ctrl-btn.nav{padding:8px 10px;font-size:13px;}
-  .dock.open,.dock:hover{transform:translateY(0);}
-  .dock-tab{
-    position:fixed; bottom:10px; left:50%; transform:translateX(-50%); z-index:199;
-    font-family:"DM Mono",monospace; font-size:11px; letter-spacing:.14em; text-transform:uppercase;
-    color:var(--muted); padding:6px 16px; border:1px solid var(--line); border-radius:999px;
-    background:rgba(10,15,28,.6); pointer-events:none; opacity:.7; transition:opacity .3s;
-  }
-  .dock.open ~ .dock-tab{opacity:0;}
+  .meta{font-family:"DM Mono",monospace; color:var(--dim); font-size:13px;}   /* the card's own .meta reads this too */
+  .dock{display:none;}   /* the controls; studio/shell.css shows them on screen */
 </style>
 <script src="https://unpkg.com/html-to-image@1.11.13/dist/html-to-image.js"></script>
+<script>
+// PACS0012 — on screen the controls and the way home come from studio/; a render never loads them — AGENTS.md (known sites, not exhaustive)
+if(!new URLSearchParams(location.search).has('headless')&&!navigator.webdriver&&!/\bHeadless/.test(navigator.userAgent)&&/^http/.test(location.protocol))
+  document.write('<link rel="stylesheet" href="/studio/shell.css"><script src="/studio/shell.js"><\/script>');
+</script>
 </head>
 <body>
   <div class="stage-wrap">
@@ -424,7 +376,6 @@
   </div>
 
   <div class="dock" id="dock">
-    <span class="pw-brand">Pietro<sup>.works</sup> — tutorial editor</span>
     <div class="ctrl-group">
       <label>top</label>
       <div class="seg" id="topSeg" data-row="0"></div>
@@ -436,8 +387,8 @@
     <div class="ctrl-group">
       <label>mask</label>
       <div class="seg" id="shapeSeg">
-        <button data-shape="circle">&#9679; circle</button>
-        <button data-shape="rect">&#9632; rect</button>
+        <button data-shape="circle">circle</button>
+        <button data-shape="rect">rect</button>
       </div>
     </div>
     <div class="ctrl-group" id="radiusGroup">
@@ -459,10 +410,10 @@
     </div>
     <div class="ctrl-group">
       <label>accent</label>
-      <button class="ctrl-btn hl-btn" id="accentBtn"><span class="g">&#9672; apply</span></button>
-      <button class="ctrl-btn" id="clearHlBtn">clear</button>
+      <button class="ctrl-btn hl-btn" id="accentBtn"><span class="g">Apply</span></button>
+      <button class="ctrl-btn" id="clearHlBtn">Clear</button>
     </div>
-    <button class="ctrl-btn" id="bgBtn">&#128247; backdrop</button>
+    <button class="ctrl-btn" id="bgBtn">Backdrop</button>
     <div class="ctrl-group">
       <label>scrim</label>
       <input type="range" id="scrimRange" min="0" max="100" step="1" value="60"/>
@@ -472,11 +423,10 @@
       <input type="range" id="blurRange" min="0" max="20" step="1" value="0"/>
       <span class="meta" id="blurVal">0</span>
     </div>
-    <button class="ctrl-btn" id="resetBtn">&#8635; reset</button>
-    <button class="ctrl-btn primary" id="dlBtn" style="display:none">&#8595; download PNG</button>
-    <span id="actionHint" style="font-family:'DM Mono',monospace;font-size:12px;color:var(--dim);opacity:0;transition:opacity .5s;pointer-events:none;display:inline-block;min-width:84px;text-align:center;"></span>
+    <button class="ctrl-btn" id="resetBtn">Reset</button>
+    <button class="ctrl-btn primary" id="dlBtn" style="display:none">Download PNG</button>
+    <span id="actionHint" style="opacity:0;transition:opacity .5s"></span>
   </div>
-  <div class="dock-tab">controls</div>
 
   <input type="file" id="cellFileInput" accept="image/*" style="display:none;"/>
   <input type="file" id="bgFileInput" accept="image/*" style="display:none;"/>
@@ -514,7 +464,8 @@
 
     /* ---------- stage scaling ---------- */
     function fit(){
-      const s = Math.min(window.innerWidth, window.innerHeight) / SIDE;
+      const room = window.studioStage ? studioStage() : { w: innerWidth, h: innerHeight };
+      const s = Math.min(room.w, room.h) / SIDE;
       document.getElementById('stage').style.transform = 'translate(-50%,-50%) scale('+s+')';
     }
     window.addEventListener('resize', fit); fit();
@@ -1059,14 +1010,6 @@
       }
     });
 
-    /* ---------- glass dock reveal ---------- */
-    const dock=document.getElementById('dock'); let _dt;
-    document.addEventListener('mousemove', function(e){
-      if(e.clientY > window.innerHeight-84){ clearTimeout(_dt); dock.classList.add('open'); }
-      else if(!dock.matches(':hover')){ clearTimeout(_dt); _dt=setTimeout(function(){ dock.classList.remove('open'); },520); }
-    });
-    dock.addEventListener('mouseenter', function(){ clearTimeout(_dt); dock.classList.add('open'); });
-    dock.addEventListener('mouseleave', function(){ clearTimeout(_dt); _dt=setTimeout(function(){ dock.classList.remove('open'); },480); });
 
     /* ---------- init ---------- */
     load();
@@ -1078,17 +1021,5 @@
     applyBackdropVars();
     refreshSegs(); refreshShape(); refreshPhotoSize(); render();
   </script>
-<script>
-// floating back-to-Studio arrow — preview chrome only, never on the render path
-(function(){
-  if(new URLSearchParams(location.search).has('headless')||navigator.webdriver===true||/\bHeadless/.test(navigator.userAgent||''))return;
-  if(location.protocol!=='http:'&&location.protocol!=='https:')return;
-  var a=document.createElement('a');a.id='pw-back';a.href='/';a.title='Back to Studio';a.textContent='\u2190';
-  a.style.cssText="position:fixed;top:16px;left:16px;z-index:600;width:40px;height:40px;display:flex;align-items:center;justify-content:center;font:500 17px/1 'DM Mono',monospace;color:#9fb0d0;text-decoration:none;background:rgba(6,10,19,.72);border:1px solid rgba(120,200,255,.3);border-radius:50%;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transition:.15s;";
-  a.onmouseenter=function(){a.style.color='#04121a';a.style.background='#39e8ff';a.style.borderColor='#39e8ff';};
-  a.onmouseleave=function(){a.style.color='#9fb0d0';a.style.background='rgba(6,10,19,.72)';a.style.borderColor='rgba(120,200,255,.3)';};
-  document.body.appendChild(a);
-})();
-</script>
 </body>
 </html>

@@ -211,57 +211,14 @@
     box-shadow:0 2px 8px rgba(0,0,0,.18);
   }
 
-  /* ---------- controls / dock ---------- */
-  .ctrl-group{
-    display:inline-flex; align-items:center; gap:10px;
-    border:1px solid var(--line); background:rgba(255,255,255,.5);
-    border-radius:999px; padding:7px 16px;
-  }
-  .ctrl-group label{font-family:"DM Mono",monospace; font-size:12px; color:var(--dim); white-space:nowrap;}
-  .meta{font-family:"DM Mono",monospace; color:var(--dim); font-size:13px;}
-  input[type=range]{accent-color:var(--cyan); width:128px;}
-  input[type=number].q-num-input{
-    font-family:"DM Mono",monospace; font-size:15px; font-weight:500;
-    color:var(--ink); background:transparent; border:none; outline:none;
-    width:42px; text-align:center;
-    -moz-appearance:textfield;
-  }
-  input[type=number].q-num-input::-webkit-inner-spin-button,
-  input[type=number].q-num-input::-webkit-outer-spin-button{-webkit-appearance:none; margin:0;}
-  .ctrl-btn{
-    display:inline-flex; align-items:center; gap:8px;
-    border:1px solid var(--line-s); background:color-mix(in srgb, var(--cyan) 6%, transparent);
-    color:var(--ink); border-radius:999px; padding:9px 17px; font-size:13px; cursor:pointer;
-    font-family:inherit; transition:background .2s;
-  }
-  .ctrl-btn:hover{background:color-mix(in srgb, var(--cyan) 14%, transparent);}
-  .ctrl-btn.primary{background:var(--cyan); color:#fff; border-color:var(--cyan);}
-  .ctrl-btn.primary:hover{filter:brightness(1.08);}
-  .ctrl-btn.nav{padding:9px 14px; font-size:16px; line-height:1;}
-  .ctrl-btn.hl-btn{border-color:rgba(77,146,255,.32); background:rgba(77,146,255,.06); padding:9px 18px;}
-  .ctrl-btn.hl-btn:hover{background:rgba(77,146,255,.14);}
-  .ctrl-btn.hl-btn .g{
-    background-image:var(--grad-accent);
-    -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;
-    font-weight:600;
-  }
-
-  /* ── glassmorphic dock ── */
-  .dock{
-    position:fixed; bottom:0; left:0; right:0; z-index:200;
-    padding:14px 32px 28px;
-    display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:14px;
-    background:rgba(238,241,247,.72);
-    -webkit-backdrop-filter:blur(24px) saturate(1.5);
-    backdrop-filter:blur(24px) saturate(1.5);
-    border-top:1px solid rgba(255,255,255,.68);
-    box-shadow:0 -2px 32px rgba(15,23,42,.10), inset 0 1px rgba(255,255,255,.72);
-    transform:translateY(100%);
-    transition:transform .44s cubic-bezier(.22,1,.36,1);
-  }
-  .dock.open{transform:translateY(0);}
+  .dock{display:none;}   /* the controls; studio/shell.css shows them on screen */
 </style>
 <script src="https://unpkg.com/html-to-image@1.11.13/dist/html-to-image.js"></script>
+<script>
+// PACS0012 — on screen the controls and the way home come from studio/; a render never loads them — AGENTS.md (known sites, not exhaustive)
+if(!new URLSearchParams(location.search).has('headless')&&!navigator.webdriver&&!/\bHeadless/.test(navigator.userAgent)&&/^http/.test(location.protocol))
+  document.write('<link rel="stylesheet" href="/studio/shell.css"><script src="/studio/shell.js"><\/script>');
+</script>
 </head>
 <body>
   <div class="stage-wrap">
@@ -301,29 +258,29 @@
   <div class="dock" id="dock">
     <!-- quote navigation -->
     <div class="ctrl-group">
-      <button class="ctrl-btn nav" id="prevBtn" title="Previous quote">&#9664;</button>
+      <button class="ctrl-btn nav" id="prevBtn" title="Previous quote">&lsaquo;</button>
       <input type="number" class="q-num-input" id="quoteNumInput" min="1" max="180" value="1"/>
       <span class="meta" id="totalCount">/ 180</span>
-      <button class="ctrl-btn nav" id="nextBtn" title="Next quote">&#9654;</button>
+      <button class="ctrl-btn nav" id="nextBtn" title="Next quote">&rsaquo;</button>
     </div>
     <!-- size -->
     <div class="ctrl-group">
       <label>size</label>
       <input type="checkbox" id="autoSize" checked title="auto-fit to largest size"/>
-      <label for="autoSize" style="font-family:'DM Mono',monospace;font-size:12px;cursor:pointer;color:var(--muted)">auto</label>
+      <label for="autoSize">auto</label>
       <input type="range" id="sizeRange" min="38" max="78" step="1" value="78" style="transition:opacity .2s"/>
       <span class="meta" id="sizeVal">auto</span>
     </div>
     <!-- accent -->
     <div class="ctrl-group">
       <label>accent</label>
-      <button class="ctrl-btn hl-btn" id="accentBtn"><span class="g">&#9672; Apply</span></button>
+      <button class="ctrl-btn hl-btn" id="accentBtn"><span class="g">Apply</span></button>
       <button class="ctrl-btn" id="clearHlBtn">Clear</button>
     </div>
-    <button class="ctrl-btn" id="addImgBtn">&#xFF0B; Add image</button>
-    <button class="ctrl-btn" id="resetBtn">&#8635; Reset</button>
-    <button class="ctrl-btn primary" id="dlBtn" style="display:none">&#8595; Download PNG</button>
-    <span id="actionHint" style="font-family:'DM Mono',monospace;font-size:12px;color:var(--dim);opacity:0;transition:opacity .5s;pointer-events:none;display:inline-block;min-width:90px;text-align:center;"></span>
+    <button class="ctrl-btn" id="addImgBtn">Add image</button>
+    <button class="ctrl-btn" id="resetBtn">Reset</button>
+    <button class="ctrl-btn primary" id="dlBtn" style="display:none">Download PNG</button>
+    <span id="actionHint" style="opacity:0;transition:opacity .5s"></span>
   </div>
   <input type="file" id="imgFileInput" accept="image/*" style="display:none;"/>
 
@@ -332,7 +289,8 @@
 
     /* ── stage scaling ── */
     function fit(){
-      const s = Math.min(window.innerWidth, window.innerHeight) / SIDE;
+      const room = window.studioStage ? studioStage() : { w: innerWidth, h: innerHeight };
+      const s = Math.min(room.w, room.h) / SIDE;
       document.getElementById('stage').style.transform = 'translate(-50%,-50%) scale('+s+')';
     }
     window.addEventListener('resize', fit);
@@ -416,6 +374,7 @@
     document.addEventListener('keydown', function(e){
       if(document.activeElement === numInput) return;
       if(document.activeElement && document.activeElement.isContentEditable) return;
+      if(e.target.tagName === 'INPUT') return;   // arrows belong to the slider or the number
       if(e.key === 'ArrowLeft' || e.key === 'ArrowUp'){ e.preventDefault(); renderQuote(currentIdx - 1); }
       if(e.key === 'ArrowRight' || e.key === 'ArrowDown'){ e.preventDefault(); renderQuote(currentIdx + 1); }
     });
@@ -636,31 +595,9 @@
       qt.normalize(); showHint('accents cleared'); fitQuote();
     });
 
-    /* ── glassmorphic dock ── */
-    const dock = document.getElementById('dock');
-    let _dockTimer;
-    document.addEventListener('mousemove', function(e){
-      const near = e.clientY > window.innerHeight - 80;
-      if(near){ clearTimeout(_dockTimer); dock.classList.add('open'); }
-      else if(!dock.matches(':hover')){ clearTimeout(_dockTimer); _dockTimer=setTimeout(function(){ dock.classList.remove('open'); },500); }
-    });
-    dock.addEventListener('mouseenter', function(){ clearTimeout(_dockTimer); dock.classList.add('open'); });
-    dock.addEventListener('mouseleave', function(){ clearTimeout(_dockTimer); _dockTimer=setTimeout(function(){ dock.classList.remove('open'); },480); });
 
     /* ── init ── */
     loadTSV();
   </script>
-<script>
-// floating back-to-Studio arrow — preview chrome only, never on the render path
-(function(){
-  if(new URLSearchParams(location.search).has('headless')||navigator.webdriver===true||/\bHeadless/.test(navigator.userAgent||''))return;
-  if(location.protocol!=='http:'&&location.protocol!=='https:')return;
-  var a=document.createElement('a');a.id='pw-back';a.href='/';a.title='Back to Studio';a.textContent='\u2190';
-  a.style.cssText="position:fixed;top:16px;left:16px;z-index:600;width:40px;height:40px;display:flex;align-items:center;justify-content:center;font:500 17px/1 'DM Mono',monospace;color:#9fb0d0;text-decoration:none;background:rgba(6,10,19,.72);border:1px solid rgba(120,200,255,.3);border-radius:50%;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transition:.15s;";
-  a.onmouseenter=function(){a.style.color='#04121a';a.style.background='#39e8ff';a.style.borderColor='#39e8ff';};
-  a.onmouseleave=function(){a.style.color='#9fb0d0';a.style.background='rgba(6,10,19,.72)';a.style.borderColor='rgba(120,200,255,.3)';};
-  document.body.appendChild(a);
-})();
-</script>
 </body>
 </html>

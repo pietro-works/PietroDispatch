@@ -1,0 +1,24 @@
+/* Studio tokens. The one place a Studio colour, size, font or speed is decided; /showcase.html draws itself from this file.
+   Every name starts with --s- because the editors load this next to a card template, and the templates own --cyan, --line and friends. */
+:root{
+  /* ground */
+  --s-bg:#04070d; --s-well:#050912; --s-raise:#080e1b; --s-lift:#0d1628;
+  /* ink */
+  --s-ink:#eef4ff; --s-read:#d6e0f3; --s-mute:#9fb0d0; --s-dim:#7284a8; --s-off:#50618a;
+  /* light */
+  --s-cyan:#39e8ff; --s-green:#00ff99; --s-purple:#a855f7; --s-amber:#f5b54a; --s-red:#f87171;
+  --s-spectrum:linear-gradient(105deg,var(--s-cyan),var(--s-green) 50%,var(--s-purple));
+  --s-press:linear-gradient(105deg,var(--s-cyan),#5fefff); --s-on-press:#04121a;
+  /* hairlines */
+  --s-line:rgba(180,205,255,.12); --s-line-2:rgba(120,200,255,.3);
+  /* type */
+  --s-title:'Clash Display',sans-serif; --s-text:'DM Sans',system-ui,sans-serif; --s-fact:'DM Mono',monospace;
+  --s-t1:12px; --s-t2:13.5px; --s-t3:15px; --s-t4:25px; --s-t5:clamp(34px,4.3vw,64px); --s-t6:clamp(46px,8.2vw,128px);
+  /* space */
+  --s-1:4px; --s-2:8px; --s-3:14px; --s-4:20px; --s-5:28px; --s-6:44px; --s-7:72px; --s-8:clamp(96px,13vw,200px);
+  --s-panel:332px;
+  /* shape */
+  --s-r1:9px; --s-r2:14px; --s-r3:22px; --s-pill:100px;
+  /* motion */
+  --s-ease:cubic-bezier(.2,.7,.2,1); --s-fast:.2s; --s-mid:.35s; --s-slow:.7s;
+}

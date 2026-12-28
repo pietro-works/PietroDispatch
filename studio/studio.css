@@ -1,0 +1,90 @@
+/* Studio pages: hub, schedule, showcase. Editors use shell.css instead, because this file resets the page. */
+@import url('/studio/tokens.css');
+@import url('/studio/mark.css');
+@font-face{font-family:'Clash Display';src:url('/renderer/fonts/clash-600.woff2') format('woff2');font-weight:600;font-display:swap}
+@view-transition{navigation:auto}
+
+*{box-sizing:border-box;margin:0}
+html{background:var(--s-bg);color-scheme:dark}
+body{color:var(--s-ink);font:var(--s-t3)/1.55 var(--s-text);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit;background:none;border:0;padding:0}
+button,select{cursor:pointer}
+a{color:inherit;text-decoration:none}
+img{display:block}
+:focus{outline:none}
+:focus-visible{outline:2px solid var(--s-cyan);outline-offset:4px;border-radius:var(--s-2)}
+[hidden]{display:none!important}
+::placeholder{color:var(--s-dim);opacity:1}
+
+/* voices: title speaks, text explains, fact counts */
+.title{font:600 var(--s-t4)/1.1 var(--s-title);color:#fff}
+.fact{font:400 var(--s-t1)/1.5 var(--s-fact);letter-spacing:.04em;color:var(--s-dim)}
+.spectrum{background:var(--s-spectrum);-webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* ambient light comes from the work: two layers that crossfade, each a blurred copy of the picture on screen */
+.light{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:linear-gradient(160deg,#0a1324 0%,#070d1a 45%,var(--s-bg) 100%)}
+.light i{position:absolute;inset:-18%;background:center/cover no-repeat;filter:blur(90px) saturate(1.5);opacity:0;transition:opacity 1.2s ease}
+.light i.on{opacity:.42}
+.light::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(4,7,13,.86),rgba(4,7,13,.3) 55%,rgba(4,7,13,.5)),linear-gradient(transparent 40%,rgba(4,7,13,.9))}
+
+/* actions: one press per view, everything else is quiet */
+.press{display:inline-flex;align-items:center;justify-content:center;height:44px;padding:0 24px;border-radius:12px;font:500 15px var(--s-text);white-space:nowrap;color:var(--s-on-press);background:var(--s-press);transition:filter var(--s-fast),box-shadow var(--s-fast)}
+.press:hover{filter:brightness(1.08);box-shadow:0 10px 34px -12px rgba(57,232,255,.7)}
+.press:disabled{background:#16213a;color:var(--s-dim);box-shadow:none;filter:none;cursor:default}
+.quiet{font-size:var(--s-t2);color:var(--s-dim);transition:color var(--s-fast)}
+.quiet:hover{color:var(--s-ink)}
+.quiet:disabled{opacity:.4;pointer-events:none}
+.quiet.due{font:500 13px var(--s-fact);color:var(--s-amber);border-bottom:1px solid rgba(245,181,74,.4);padding-bottom:2px}
+.ask{display:flex;gap:18px;align-items:center;justify-content:flex-end;font-size:var(--s-t2)}
+.ask button{color:var(--s-dim);white-space:nowrap}
+.ask .yes{color:var(--s-amber);font-weight:500}
+
+/* shelves */
+.tab{position:relative;font:600 var(--s-t4)/1.1 var(--s-title);color:var(--s-off);transition:color var(--s-fast)}
+.tab sup{font:400 11px var(--s-fact);letter-spacing:.02em;margin-left:5px;vertical-align:top;position:relative;top:1px}
+.tab:hover{color:var(--s-mute)}
+.tab[aria-selected=true]{color:#fff}
+.tab[aria-selected=true] sup{color:var(--s-green)}
+.pick{appearance:none;height:32px;padding-right:16px;font:400 12.5px var(--s-fact);letter-spacing:.03em;color:var(--s-mute);
+  background:linear-gradient(45deg,transparent 50%,var(--s-dim) 50%) right 5px center/5px 5px no-repeat,linear-gradient(-45deg,transparent 50%,var(--s-dim) 50%) right 0 center/5px 5px no-repeat}
+.pick option{background:var(--s-lift)}
+.find{width:132px;height:32px;font:400 12.5px var(--s-fact);letter-spacing:.03em;color:var(--s-mute);border-bottom:1px solid var(--s-line);transition:border-color var(--s-fast),width .3s var(--s-ease)}
+.find:focus{outline:none;border-color:var(--s-cyan);width:190px;color:var(--s-ink)}
+.fade{overflow:auto;scrollbar-width:none;-webkit-mask:linear-gradient(#000 calc(100% - 72px),transparent);mask:linear-gradient(#000 calc(100% - 72px),transparent)}
+.fade::-webkit-scrollbar{display:none}
+
+/* the picture is the post */
+.tile{display:block;text-align:left;min-width:0}
+.tile:focus-visible{outline-offset:6px;border-radius:var(--s-r2)}
+.pic{display:block;position:relative;aspect-ratio:1;border-radius:var(--s-r2);overflow:hidden;background:#0a1222;box-shadow:0 0 0 1px var(--s-line);transition:transform var(--s-mid) var(--s-ease),box-shadow var(--s-mid) var(--s-ease)}
+.pic img{width:100%;height:100%;object-fit:cover}
+.tile:hover .pic,.tile:focus-visible .pic{transform:translateY(-3px);box-shadow:0 0 0 1px var(--s-line-2),0 26px 50px -26px rgba(57,232,255,.35)}
+.tile .fact{display:block;margin-top:10px}
+.bad,.fact.bad{color:var(--s-red)}
+.warn{color:var(--s-amber)}
+
+/* what goes out, and when */
+.item{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:var(--s-3);align-items:center;width:100%;text-align:left;padding:7px 0;transition:opacity var(--s-fast)}
+.item img{width:44px;height:44px;border-radius:var(--s-r1);object-fit:cover;box-shadow:0 0 0 1px var(--s-line)}
+.item b{font-weight:500;font-size:14px;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.item .fact{color:var(--s-mute)}
+.item small{display:block;font:400 11.5px var(--s-fact);color:var(--s-amber)}
+.item.li{opacity:.78}
+.item:hover{opacity:1}
+.item:hover b{color:#fff}
+.slots{display:flex;align-items:center;gap:var(--s-1)}
+.slots i{width:4px;height:14px;border-radius:2px;background:rgba(159,176,208,.2)}
+.slots i.on{background:var(--s-green);box-shadow:0 0 8px rgba(0,255,153,.45)}
+.slots .fact{margin-left:var(--s-2)}
+
+/* sheet: one thing opened, the rest of the room goes dark */
+dialog{border:0;padding:0;margin:auto;color:inherit;background:none;max-width:none;max-height:none}
+dialog:focus-visible{outline:none}
+dialog::backdrop{background:rgba(3,5,10,.8);backdrop-filter:blur(14px)}
+.sheet{background:var(--s-raise);border-radius:var(--s-r3);overflow:hidden;box-shadow:0 0 0 1px var(--s-line),0 60px 140px -40px #000,0 0 160px -60px rgba(57,232,255,.35)}
+
+.toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);opacity:0;pointer-events:none;max-width:min(560px,calc(100vw - 40px));background:var(--s-lift);border-radius:var(--s-r3);padding:11px 22px;font-size:14px;box-shadow:0 0 0 1px var(--s-line-2),0 20px 60px -20px #000;transition:.3s var(--s-ease);z-index:9}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+
+::view-transition-group(*){animation-duration:.42s;animation-timing-function:cubic-bezier(.2,.7,.2,1)}
+@media(prefers-reduced-motion:reduce){*,::before,::after,::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important;transition:none!important}}
