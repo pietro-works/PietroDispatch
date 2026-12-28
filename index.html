@@ -107,7 +107,7 @@ let rest = 0; $('queue').addEventListener('wheel', (e) => { if (Math.abs(e.delta
 let from = 0; $('queue').addEventListener('touchstart', (e) => { from = e.touches[0].clientX; }, { passive: true }); $('queue').addEventListener('touchend', (e) => { const d = e.changedTouches[0].clientX - from; if (Math.abs(d) > 40) turn(at - Math.sign(d)); });
 
 async function start() { try {
-  stories = (await load()).stories; make(); posts = upcoming(stories); booked = posts.length; posts.length = Math.min(booked, 14);
+  stories = (await load()).stories; make(); posts = upcoming(stories).filter(({ v }) => Date.parse(v.slot_iso) > Date.now()); booked = posts.length; posts.length = Math.min(booked, 14);
   if (posts.length) {
     $('queue').replaceChildren(...posts.map(({ s, v }, n) => { const b = el('button'), f = el('span', s.type === 'fluxogram' ? 'whole' : ''), i = el('img'); i.src = v.thumb; i.alt = ''; f.append(i);
       b.append(f, el('em', '', `${dayWord(v.slot_iso)} ${fmt(v.slot_iso, HM)}`)); b.setAttribute('aria-label', headline(s, v)); b.onclick = () => (n === at ? (location.href = `/dashboard.html#${v.post_id}`) : turn(n)); return b; }));

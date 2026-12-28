@@ -11,7 +11,7 @@
  *   POST /api/cancel  { post_id, slot_iso }                take a booking off the schedule
  *   POST /api/now     { post_id, caption }                 post it right now, once
  *   POST /api/send    {}                                   send waiting posts into Buffer's free places
- *   POST /api/sync    {}                                   rescan the queue, then read back from Buffer
+ *   POST /api/sync    {}                                   read back from Buffer, then rescan the queue
  *   POST /api/render  { kind, spec, slug, title, caption } render a fluxogram or slides into work/, ready for review and `npm run deliver`
  *
  * Every booking route runs publish.mjs, which owns the calendar, waits for it, and answers { ok, message, data } or { error, data }.
@@ -19,6 +19,7 @@
 import { createServer } from 'node:http';
 import { readFile, writeFile, stat, mkdir, readdir, realpath, rm } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
+import { pipeline } from 'node:stream';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
@@ -38,6 +39,7 @@ function arg(name, fallback) { const i = process.argv.indexOf(name); return i >=
 const PORT = Number(arg('--port', 8770));
 const MAX_PORT_TRIES = 20;
 const NO_OPEN = process.argv.includes('--no-open');
+const SCAN_LIMIT = process.env.BUFFER_TEST_URL ? 1500 : 10 * 60e3;   // a full scan of the Drive takes one to two minutes
 
 // sibling mounts: the hub opens generator templates and the fluxogram editor straight
 // from Studio, /queue/ and /assets/linkedin-images-2160/ serve the full-size pictures (dashboard-data.mjs) and /assets/bg-db/ the editor's background library (PACS0011).
@@ -145,14 +147,16 @@ function send(res, code, obj) {
   res.end(body);
 }
 
-function spawnNode(args, onLine, input = '') {
+/** Answers with the exit code, or null once `ms` have passed. */
+function spawnNode(args, onLine, input = '', ms = 0) {
   return new Promise((resolveP, rejectP) => {
     const p = spawn(process.execPath, args, { cwd: ROOT });
     let rest = '';   // a line can arrive in two pieces
     const eat = (c) => { const lines = (rest + c).split('\n'); rest = lines.pop(); for (const l of lines) if (l.trim()) onLine(l); };
     for (const out of [p.stdout, p.stderr]) out.setEncoding('utf8').on('data', eat);
     p.on('error', rejectP);
-    p.on('close', (code) => { if (rest.trim()) onLine(rest); resolveP(code); });
+    const limit = ms && setTimeout(() => { p.kill('SIGKILL'); resolveP(null); }, ms);   // it may not die inside a Drive read, so do not wait for 'close'
+    p.on('close', (code) => { clearTimeout(limit); if (rest.trim()) onLine(rest); resolveP(code); });
     p.stdin.on('error', () => {}).end(input);
   });
 }
@@ -197,9 +201,9 @@ const ACTIONS = {
   async send() { return publish('send', ['send']); },
   async sync() {
     const said = []; let log = '';
-    const scanned = await spawnNode([join(TOOLS_DIR, 'scan-assets.mjs')], (l) => { log += `${l}\n`; });   // booking may go on meanwhile
+    const answer = await publish('sync', ['sync']).catch((e) => { said.push(`Buffer could not be checked: ${e.message}`); });   // first, so it never waits for Google Drive
+    const scanned = await spawnNode([join(TOOLS_DIR, 'scan-assets.mjs')], (l) => { log += `${l}\n`; }, '', SCAN_LIMIT);   // booking may go on meanwhile
     if (scanned !== 0) { console.error(log); said.push('New posts could not be read from the queue.'); }
-    const answer = await publish('sync', ['sync']).catch((e) => { said.push(`Buffer could not be checked: ${e.message}`); });
     if (said.length === 2) throw fail(502, said.join(' '));
     return [answer, ...said].filter(Boolean).join(' ');
   },
@@ -257,7 +261,7 @@ const server = createServer(async (req, res) => {
       const info = await stat(ALIASES[rel]).catch(() => null);
       if (!info) { res.writeHead(404); return res.end(); }
       res.writeHead(200, { 'Content-Type': MIME[extname(rel)] || 'application/octet-stream', 'Content-Length': info.size, 'Cache-Control': 'no-store' });
-      return createReadStream(ALIASES[rel]).pipe(res);
+      return pipeline(createReadStream(ALIASES[rel]), res, () => {});
     }
     let base = ROOT, sub = rel;
     for (const m of MOUNTS) if (rel.startsWith(m.prefix)) { base = m.root; sub = `/${rel.slice(m.prefix.length)}`; break; }
@@ -270,7 +274,7 @@ const server = createServer(async (req, res) => {
     const head = { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Content-Length': info.size };
     if (['.html', '.json', '.css', '.js', '.mjs'].includes(ext)) head['Cache-Control'] = 'no-store';   // edits reach the browser without a hard refresh
     res.writeHead(200, head);
-    createReadStream(file).pipe(res);
+    pipeline(createReadStream(file), res, () => {});   // pipe() would let one unreadable picture stop the server
   } catch (e) {
     send(res, 500, { error: String(e.message || e) });
   }

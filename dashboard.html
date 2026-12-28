@@ -121,10 +121,15 @@ function drawLine() {
   if (up.length) light(up[0].v.thumb);
 }
 
-/** The next hour with room around it: from tomorrow on, no other post within two hours. */
+/** Will Buffer have a place for a post at this time? Places open only as posts go out, and the waiting ones ahead of it come first. Looking two days back leaves room for one missed refill. */
+function fits(w, me) {
+  const t = Date.parse(`${w}Z`), at = (x) => Date.parse(`${wall(x.v.slot_iso)}Z`), from = Math.max(Date.parse(`${wall(Date.now())}Z`), t - 2 * 864e5);
+  return upcoming(D.stories).filter((x) => x.v !== me && x.v.provider === 'buffer' && at(x) > from && (x.v.status !== 'waiting' || at(x) < t)).length < D.limit;
+}
+/** The next hour with room around it: from tomorrow on, no other post within two hours, and a place in Buffer. */
 function nextFree() {
   const taken = upcoming(D.stories).map((x) => Date.parse(`${wall(x.v.slot_iso)}Z`));
-  for (let d = 1; d < 120; d += 1) for (const h of ['09', '12', '15', '18']) { const w = `${wall(Date.now() + d * 864e5).slice(0, 10)}T${h}:00`; if (taken.every((t) => Math.abs(t - Date.parse(`${w}Z`)) >= 72e5)) return w; }
+  for (let d = 1; d < 120; d += 1) for (const h of ['09', '12', '15', '18']) { const w = `${wall(Date.now() + d * 864e5).slice(0, 10)}T${h}:00`; if (taken.every((t) => Math.abs(t - Date.parse(`${w}Z`)) >= 72e5) && fits(w)) return w; }
   return `${wall(Date.now() + 864e5).slice(0, 10)}T09:00`;
 }
 
@@ -180,10 +185,10 @@ function sheet() {
     time.type = 'datetime-local'; time.setAttribute('aria-label', 'Time'); const was = booked ? wall(v.slot_iso) : nextFree(); time.value = draft?.time ?? was;
     const others = new Set(upcoming(D.stories).filter((q) => q.v !== v).map((q) => wall(q.v.slot_iso)));
     const check = () => {
-      const twice = twin && ta.value.trim() === twin.caption.trim(), late = time.value && time.value < wall(Date.now() + 30 * 6e4), clash = others.has(time.value);
+      const twice = twin && ta.value.trim() === twin.caption.trim(), moved = !booked || time.value !== was, late = moved && time.value && time.value < wall(Date.now() + 30 * 6e4), clash = moved && others.has(time.value);
       if (ta.value !== v.caption || time.value !== was) drafts.set(id, { caption: ta.value, ...(time.value !== was ? { time: time.value } : {}) }); else drafts.delete(id);
       said.textContent = time.value ? wallWords(time.value) : 'Pick a time';
-      word.textContent = [twin && `Version ${s.versions.indexOf(twin) + 1} ${twin.status === 'posted' ? 'went' : 'goes'} out ${fmt(twin.slot_iso, DAY)}.`, twice && 'Change the caption to use this one too.', !ta.value.trim() ? 'It needs a caption.' : ta.value.length > 3000 ? `The caption is ${ta.value.length - 3000} characters too long for LinkedIn.` : '', clash ? 'Another post has that time.' : late ? 'Pick a time at least 30 minutes away.' : ''].filter(Boolean).join(' ');
+      word.textContent = [twin && `Version ${s.versions.indexOf(twin) + 1} ${twin.status === 'posted' ? 'went' : 'goes'} out ${fmt(twin.slot_iso, DAY)}.`, twice && 'Change the caption to use this one too.', !ta.value.trim() ? 'It needs a caption.' : ta.value.length > 3000 ? `The caption is ${ta.value.length - 3000} characters too long for LinkedIn.` : '', clash ? 'Another post has that time.' : late ? 'Pick a time at least 30 minutes away.' : time.value && v.status !== 'scheduled' && !fits(time.value, v) ? 'Buffer may have no free place before that time, and then it will not go out.' : ''].filter(Boolean).join(' ');
       const bad = twice || !ta.value.trim() || ta.value.length > 3000;
       go.disabled = bad || !time.value || late || clash || (booked && time.value === was && ta.value === v.caption); alt.disabled = bad;
     };
