@@ -15,7 +15,7 @@ export function checkLive(safety, booking, record) {
   if (record.asset_id !== booking.asset_id || a.text_sha256 !== sha256(booking.caption) || a.slot_iso !== booking.slot_iso) throw new Error(`approval does not match this post, text or time: ${booking.asset_id}`);
 }
 
-/** Called by publish.mjs before it writes the calendar or opens the browser. */
+/** Called by publish.mjs before it writes the calendar or sends anything. */
 export async function assertLiveAllowed(bookings, { safety, open = (id) => RunRecord.open(id) } = {}) {
   const s = safety || (await loadConfig()).safety;
   for (const b of bookings) checkLive(s, b, b.source_run && s.allowLive === true ? (await open(b.source_run)).data : null);

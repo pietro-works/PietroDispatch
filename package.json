@@ -7,12 +7,13 @@
   "scripts": {
     "images": "node pipeline/generate-images.mjs",
     "render": "node renderer/news.mjs",
-    "studio": "node tools/studio-server.mjs",
+    "studio": "UV_THREADPOOL_SIZE=32 node tools/studio-server.mjs",
     "quote": "node renderer/quote.mjs",
     "scan": "node tools/scan-assets.mjs",
     "deliver": "node pipeline/deliver.mjs",
     "social": "node pipeline/social/run.mjs",
     "test:social": "node --test pipeline/social/social.test.mjs",
+    "test:buffer": "node --test tools/buffer.test.mjs",
     "dispatch": "node tools/dispatch.mjs",
     "post": "node tools/post-id.mjs"
   },

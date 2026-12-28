@@ -8,6 +8,9 @@
  * dedicated Chrome profile so the login established once for quotes is shared.
  *
  * This is a library: publish.mjs drives it. It does no slot logic and owns no DB.
+ *
+ * Since 2026-12-28 posts go out through Buffer. publish.mjs uses this file only to check or cancel posts booked
+ * inside LinkedIn before that; nothing calls scheduleOne any more. The whole file goes when those posts are out.
  */
 import { mkdir, mkdtemp, readFile, stat, writeFile, access, unlink } from 'node:fs/promises';
 import { constants as FS } from 'node:fs';

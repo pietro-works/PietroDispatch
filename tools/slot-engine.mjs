@@ -3,8 +3,8 @@
  * slot-engine.mjs — next-free-slot logic for Pietro Studio.
  *
  * A "slot" is a future local datetime allowed by a content type's pool (day-of-month parity
- * plus fixed times). A slot is FREE when no booking in calendar.json with a live status
- * (pending/scheduled/verified) already sits on it; a failed booking frees its slot again.
+ * plus fixed times). A slot is FREE when no booking in calendar.json that still counts (isTaken)
+ * sits on it; a failed booking frees its slot again.
  *
  * Library:  import { nextFreeSlot, peek, loadSlots, loadCalendar } from './slot-engine.mjs'
  * CLI:      node slot-engine.mjs peek <type> [count]
@@ -19,7 +19,10 @@ const DB_DIR = resolve(TOOLS_DIR, '..', 'db');
 export const SLOTS_PATH = join(DB_DIR, 'slots.json');
 export const CALENDAR_PATH = join(DB_DIR, 'calendar.json');
 
-const LIVE = new Set(['pending', 'scheduled', 'verified']);
+/** Does this calendar row hold its post and its time? Everything does, except a try that failed. */
+export const isTaken = (b) => b.status !== 'failed';
+/** No Buffer ID: the post sits in LinkedIn's own scheduler, where Buffer cannot see it. */
+export const isNative = (b) => ['scheduled', 'verified'].includes(b.status) && !b.buffer_post_id;
 
 function pad2(n) { return String(n).padStart(2, '0'); }
 
@@ -47,6 +50,20 @@ export function partsInZone(date, timeZone) {
   return { year: v.year, month: v.month, day: v.day, hour: v.hour, minute: v.minute, second: v.second };
 }
 
+/** "YYYY-MM-DD HH:MM" (or with a T) in the studio zone -> { slot_iso, slot_local }. */
+export function slotFromLocal(text, timeZone) {
+  const m = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)$/.exec(text || '');
+  if (!m) throw new Error('the time must look like 2027-01-31 09:00');
+  const [year, month, day, hour, minute] = m.slice(1).map(Number);
+  const slot_iso = zonedLocalToUtcIso({ year, month, day, hour, minute }, timeZone);
+  const back = partsInZone(new Date(slot_iso), timeZone);   // Feb 31 or a skipped DST hour would land on another time
+  if (back.month !== month || back.day !== day || back.hour !== hour || back.minute !== minute) throw new Error(`that is not a real time in ${timeZone}: ${text}`);
+  return { slot_iso, slot_local: slotLocal(slot_iso, timeZone) };
+}
+
+/** An instant as the calendar writes it: "2027-01-31 09:00 Europe/Warsaw". */
+export const slotLocal = (iso, timeZone) => `${new Date(iso).toLocaleString('sv-SE', { timeZone }).slice(0, 16)} ${timeZone}`;
+
 export async function loadSlots() {
   return JSON.parse(await readFile(SLOTS_PATH, 'utf8'));
 }
@@ -55,7 +72,8 @@ export async function loadCalendar() {
   try {
     const text = await readFile(CALENDAR_PATH, 'utf8');
     const data = JSON.parse(text);
-    return Array.isArray(data) ? data : [];
+    if (!Array.isArray(data)) throw new Error(`${CALENDAR_PATH} is not a list of bookings`);   // an empty calendar here would let everything post again
+    return data;
   } catch (error) {
     if (error.code === 'ENOENT') return [];
     throw error;
@@ -70,8 +88,8 @@ export function poolForType(slots, type) {
 
 function takenSet(calendar, extra = []) {
   const taken = new Set();
-  for (const b of calendar) if (LIVE.has(b.status)) taken.add(b.slot_iso);
-  for (const iso of extra) taken.add(iso);
+  for (const b of calendar) if (isTaken(b)) taken.add(Date.parse(b.slot_iso));
+  for (const iso of extra) taken.add(Date.parse(iso));
   return taken;
 }
 
@@ -102,7 +120,7 @@ export function nextFreeSlot(type, calendar, slots, extraTaken = []) {
       const ms = Date.parse(iso);
       if (ms < startMs) continue;
       if (ms > maxMs) return null;
-      if (taken.has(iso)) continue;
+      if (taken.has(ms)) continue;
       return { type, slot_local: `${lp.year}-${pad2(lp.month)}-${pad2(lp.day)} ${t} ${tz}`, slot_iso: iso };
     }
   }

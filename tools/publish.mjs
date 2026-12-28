@@ -1,45 +1,69 @@
 #!/usr/bin/env node
 /**
- * publish.mjs — Pietro Studio publisher. Books selected assets into the next free slot for
- * their type (slot-engine) and natively schedules them on LinkedIn (linkedin-core). The
- * single DB is db/calendar.json.
+ * publish.mjs — the only writer of db/calendar.json, the one record of every booking. New posts go out
+ * through Buffer (buffer.mjs). Rows without a buffer_post_id were booked inside LinkedIn before Buffer and
+ * still need its Chrome window to be checked or cancelled.
  *
- *   node publish.mjs plan
- *   node publish.mjs discover [--headful]
- *   node publish.mjs apply --ids <id1,id2,...> [--dry-run] [--headful] [--max N] [--override]
- *   node publish.mjs apply-plan --plan <plan.json> [--dry-run] [--headful]
- *   node publish.mjs unschedule --ids <id1,id2,...> [--dry-run] [--headful]
- *   node publish.mjs verify [--headful]
- *   apply --ids <one id> --override posts it right now, even when it already has a booking (which stays)
- *   any mode opens a visible Chrome window; --headless hides it
+ *   node publish.mjs plan                                      bookings and the next free slots
+ *   node publish.mjs apply --ids <id1,id2> [--dry-run] [--max N]   book into the next free slot of each type
+ *   node publish.mjs apply --ids <id> --override               post it right now; an earlier booking stays
+ *   node publish.mjs apply-plan --plan <file|-> [--dry-run]    book at given times (- reads stdin)
+ *   node publish.mjs edit --plan <file|->                      change the text or time of one booking
+ *   node publish.mjs send                                      send waiting posts into Buffer's free places
+ *   node publish.mjs sync                                      read back what Buffer did with ours
+ *   node publish.mjs unschedule --ids <id1,id2> [--slot <iso>] [--dry-run]
+ *   node publish.mjs verify | discover                         LinkedIn's own scheduler, in Chrome
  *
- * asset ids come from db/assets.json (run scan-assets.mjs first). A slot is reserved per
- * asset; a slot already holding a live booking (pending/scheduled/verified) is skipped.
+ * Plan rows: { asset_id, slot_iso, slot_local, caption_override?, source_run? }, or { asset_id, now: true, caption_override? }
+ * to post now: a booking in Buffer moves to now, one inside LinkedIn stays. Edit rows: { asset_id, slot_iso, new_slot_iso, new_slot_local, caption }.
+ *
+ * A row's status:
+ *   waiting    has a time, but Buffer's places are full. Nothing was sent.
+ *   pending    sent, outcome not known yet. Blocks booking it again; sync settles it.
+ *   scheduled  Buffer (or LinkedIn) holds it.   posted  it went out.   failed  it did not, and may be booked again.
+ * The last line printed is RESULT {"ok","message"|"error"}, which Studio reads.
  */
-import { readFile, writeFile, rename, mkdir, open, rm } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { readFile, mkdir, open, rename, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadSlots, loadCalendar, nextFreeSlot, CALENDAR_PATH } from './slot-engine.mjs';
+import { writeJsonAtomic } from './atomic-json.mjs';
+import * as buffer from './buffer.mjs';
+import { loadSlots, loadCalendar, nextFreeSlot, isTaken, isNative, slotLocal, CALENDAR_PATH } from './slot-engine.mjs';
 import { mediaProblem } from './media-check.mjs';
-import { runWithChrome, scheduleOne, deleteScheduledPost, readScheduledList, scheduledRowLabel, isLoggedIn, waitForLogin, saveHookReport, screenshot, clearTransientUi, navigate } from './linkedin-core.mjs';
+import { loadConfig } from '../pipeline/social/config.mjs';
+import { assertLiveAllowed } from '../pipeline/social/safety.mjs';
 
 const TOOLS_DIR = dirname(fileURLToPath(import.meta.url));
 const DB_DIR = resolve(TOOLS_DIR, '..', 'db');
 const ASSETS_PATH = join(DB_DIR, 'assets.json');
-const HOOKS_DIR = join(DB_DIR, 'li-hooks');
 const SHOTS_DIR = join(DB_DIR, 'li-shots');
-const LIVE = new Set(['pending', 'scheduled', 'verified']);
+const MIN = 60e3;
+const MAX_CHARS = 3000;   // LinkedIn's limit
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const now = () => new Date().toISOString();
+const at = (b) => Date.parse(b.slot_iso);
+const sameText = (a, b) => String(a).replace(/\s+/g, ' ').trim() === String(b).replace(/\s+/g, ' ').trim();
+const noPaths = (text) => String(text).replace(/(:|, \w+)? '?\/\S.*$/s, '.');   // a file's place on this Mac is nobody's business on a page
+const note = (b, status, li_result) => Object.assign(b, { status, li_result: noPaths(li_result), updated_at_utc: now() });
+/** The post Buffer has for this row, or the failed one the row is about to replace. */
+const heldId = (b) => b.buffer_post_id || b.replaces_post_id;
+const label = (b) => new Intl.DateTimeFormat('en-GB', { timeZone: b.slot_local.split(' ').at(-1), weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(at(b));
+/** Ends the run with a sentence for the person who asked. */
+class Refused extends Error {}
 
 function parseArgs() {
   const [mode = 'help', ...rest] = process.argv.slice(2);
-  const o = { mode, ids: null, plan: null, dryRun: false, headless: false, max: Infinity, loginTimeout: 600, keepOpen: false, override: false };
+  const o = { mode, ids: null, plan: null, slot: null, dryRun: false, headless: false, max: Infinity, loginTimeout: 600, keepOpen: false, override: false };
   for (let i = 0; i < rest.length; i += 1) {
     const a = rest[i];
     if (a === '--ids') o.ids = rest[++i].split(',').map((s) => s.trim()).filter(Boolean);
-    else if (a === '--plan') o.plan = resolve(rest[++i]);
+    else if (a === '--plan') o.plan = rest[++i];
+    else if (a === '--slot') o.slot = rest[++i];
     else if (a === '--dry-run') o.dryRun = true;
-    else if (a === '--headless') o.headless = true;   // opt-in only
-    else if (a === '--headful') o.headless = false;   // default: a visible Chrome window; kept so old commands still parse
+    else if (a === '--headless') o.headless = true;   // LinkedIn Chrome only; a visible window unless asked
+    else if (a === '--headful') o.headless = false;   // kept so old commands still parse
     else if (a === '--override') o.override = true;
     else if (a === '--keep-open') o.keepOpen = true;
     else if (a === '--max') o.max = Number(rest[++i]);
@@ -49,295 +73,430 @@ function parseArgs() {
   return o;
 }
 
-/** What a post lacks, or ''. An incomplete post is never booked: no calendar row, no browser. */
-async function incomplete(a) {
-  if (!String(a.caption || '').trim()) return 'no caption text';
-  if (a.kind === 'document' && !String(a.title || a.slug || '').trim()) return 'no document title';
-  return mediaProblem(a.media_path);
+async function readPlan(opts) {
+  if (!opts.plan) throw new Error(`${opts.mode} needs --plan <file>, or --plan - to read it from stdin`);
+  let text = '';
+  if (opts.plan === '-') for await (const c of process.stdin.setEncoding('utf8')) text += c;
+  else text = await readFile(resolve(opts.plan), 'utf8');
+  const plan = JSON.parse(text);
+  if (!Array.isArray(plan) || !plan.length) throw new Error('the plan is empty');
+  return plan;
 }
 
-/** A rewritten post (source_run) never books without a person's approval (pipeline/social/safety.mjs). */
-async function assertApproved(bookings) {
-  const gated = bookings.filter((b) => b.source_run);
-  if (gated.length) await (await import('../pipeline/social/safety.mjs')).assertLiveAllowed(gated);
+/** Nothing leaves while safety.allowLive is off, and a rewritten post (source_run) also needs a person's approval of this text and time. */
+async function assertLive(bookings) {
+  if ((await loadConfig()).safety.allowLive !== true) throw new Refused('Posting is switched off: safety.allowLive is false in pipeline/social/config.json.');
+  await assertLiveAllowed(bookings.filter((b) => b.source_run));
 }
 
-function utc() { return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'); }
-async function loadAssets() { return JSON.parse(await readFile(ASSETS_PATH, 'utf8')); }
-async function writeCalendar(rows) {
-  await mkdir(DB_DIR, { recursive: true });
-  const tmp = `${CALENDAR_PATH}.tmp-${process.pid}`;
-  await writeFile(tmp, `${JSON.stringify(rows, null, 2)}\n`);
-  await rename(tmp, CALENDAR_PATH);
+/** Why this post cannot go out as it is, or ''. */
+async function incomplete(a, caption) {
+  if (!String(caption || '').trim()) return 'it has no caption text';
+  if (caption.length > MAX_CHARS) return `the caption has ${caption.length} characters, LinkedIn takes ${MAX_CHARS}`;
+  if (a.kind === 'document' && !String(a.title || a.slug || '').trim()) return 'it has no document title';
+  if (a.buffer_post_id) return '';   // Buffer has its own copy of the file
+  return buffer.within(mediaProblem(a.media_path), 60).catch((e) => e.message);
 }
 
-// PACS0007 — one publisher writes the calendar at a time. The LinkedIn scheduling loop persists
-// db/calendar.json after every booking; a CLI `publish apply` running beside a Studio-spawned
-// `apply-plan` would interleave those writes (last-writer-wins) and could double-post. A single
-// exclusive lock serializes them; a fresh re-read before each post skips an asset another run
-// already scheduled — AGENTS.md (known sites, not exhaustive)
+// PACS0007 — one publisher at a time. Every run that changes the calendar or Buffer holds this lock from its
+// first read to its last write, so two runs can neither lose a booking nor send the same post twice. The lock
+// names its process and is taken over only when that process is dead — AGENTS.md (known sites, not exhaustive)
+const LOCK = `${CALENDAR_PATH}.lock`;
+function alive(pid) {
+  try { return execFileSync('ps', ['-p', String(pid), '-o', 'command='], { encoding: 'utf8' }).includes('publish.mjs'); }   // a reused PID is another program
+  catch (e) { return e.status !== 1; }   // 1: no such process. Anything else: cannot tell, so assume it lives
+}
 async function withCalendarLock(fn) {
-  const lock = `${CALENDAR_PATH}.lock`;
   await mkdir(DB_DIR, { recursive: true });
-  let fh;
-  try { fh = await open(lock, 'wx'); }
-  catch (e) {
-    if (e.code === 'EEXIST') throw new Error(`another publish run holds ${lock}; wait for it to finish, or remove that file if it is stale`);
-    throw e;
+  const until = Date.now() + 15e3;
+  for (;;) {
+    try { const fh = await open(LOCK, 'wx'); await fh.writeFile(String(process.pid)); await fh.close(); break; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+    const pid = Number(await readFile(LOCK, 'utf8').catch(() => ''));
+    if (pid && !alive(pid)) {
+      const dead = `${LOCK}.dead-${process.pid}`;
+      if (!await rename(LOCK, dead).then(() => true, () => false)) continue;
+      const mine = Number(await readFile(dead, 'utf8')) === pid;
+      if (mine) { await rm(dead); continue; }
+      await rename(dead, LOCK);   // someone else took over first
+    }
+    if (Date.now() > until) { console.log(`held by ${pid || 'an unknown run'}: ${LOCK}`); throw new Refused('Another run is still working. Try again in a minute.'); }
+    await new Promise((r) => setTimeout(r, 300));
   }
-  try { return await fn(); }
-  finally { await fh.close(); await rm(lock, { force: true }); }
+  try { return await fn(await loadCalendar()); }
+  finally { await rm(LOCK, { force: true }); }
+}
+const save = (rows) => writeJsonAtomic(CALENDAR_PATH, rows);
+
+/** Buffer cannot take a post for a time that is gone. */
+const expire = (rows) => rows.filter((b) => b.status === 'waiting' && at(b) < Date.now() + 2 * MIN).map((b) => note(b, 'failed', 'Its time passed before Buffer had a free place.'));
+
+/** Copies what Buffer holds into our row. Buffer owns the text and the time once it has the post. */
+function adopt(b, post) {
+  Object.assign(b, { buffer_post_id: post.id, link: post.externalLink || '' });
+  const when = post.sentAt || post.dueAt; const zone = b.slot_local.split(' ').at(-1);
+  if (post.text && !sameText(post.text, b.caption)) b.caption = post.text;
+  if (when && Date.parse(when) !== at(b) && (post.sentAt || !b.post_now)) Object.assign(b, { slot_iso: when.replace(/\.\d{3}Z$/, 'Z'), slot_local: slotLocal(when, zone) });
+  if (post.status === 'sent') return note(b, 'posted', 'Went out through Buffer.');
+  if (post.status === 'scheduled') return post.assets.length ? note(b, 'scheduled', 'Booked in Buffer.') : note(b, 'failed', 'Buffer holds it without its picture and will send it like that. Book it again to replace it.');
+  if (post.status === 'sending') return note(b, 'pending', 'Buffer is sending it.');
+  return note(b, 'failed', post.status === 'error' ? `LinkedIn refused it: ${post.error?.message || 'no reason given'}` : 'Buffer holds it as a draft, so it will not go out.');
 }
 
-async function ensureLogin(page, opts) {
-  if (await isLoggedIn(page)) return;
-  if (opts.headless) throw new Error('Not logged in and running headless. Run "discover" once to authenticate the profile.');
-  console.log(`Log in to LinkedIn in the opened Chrome window. Waiting up to ${opts.loginTimeout}s...`);
-  if (!await waitForLogin(page, opts.loginTimeout)) throw new Error('LinkedIn login was not detected before timeout');
+/** "Now" is not done when Buffer says yes: read the post back until it is out or refused. */
+async function follow(b, rows) {
+  for (const wait of [3, 5, 8, 12]) {
+    if (b.status === 'posted' || b.status === 'failed') return;
+    await buffer.sleep(wait);
+    const post = await buffer.get(b.buffer_post_id).catch(() => null);
+    if (post) { adopt(b, post); if (b.status === 'scheduled') note(b, 'pending', 'Buffer is sending it.'); await save(rows); }
+  }
+}
+
+/**
+ * Sends one row that is already in `rows` and saves after every step that matters. The row ends scheduled, posted,
+ * waiting, failed, or pending when Buffer never answered. Returns false when the batch must stop calling Buffer.
+ */
+async function sendToBuffer(b, rows) {
+  const full = 'Buffer is full. It waits for a free place.';
+  if (!b.post_now && rows.filter((r) => r.buffer_post_id && r.status === 'scheduled' && at(r) > Date.now()).length >= buffer.LIMIT) { note(b, 'waiting', full); await save(rows); return true; }
+  const mark = async (step) => { note(b, 'pending', step); b.attempted_at = now(); await save(rows); };
+  try {
+    const why = await incomplete({ slug: b.asset_id, ...b }, b.caption);   // it may have waited for weeks since it was checked
+    if (why) throw new buffer.BufferError('refused', `Not sent: ${why}.`);
+    // A failed try can still sit in Buffer, where it could be sent again by hand. It leaves before its replacement comes.
+    if (b.replaces_post_id) {
+      const old = await buffer.get(b.replaces_post_id);
+      if (old && (['sent', 'sending'].includes(old.status) || (old.status === 'scheduled' && old.assets.length))) { delete b.replaces_post_id; adopt(b, old); await save(rows); return true; }
+      if (old) await buffer.remove(old.id);
+      delete b.replaces_post_id;
+    }
+    await mark('Uploading.');
+    const mediaId = await buffer.upload(b.media_path);
+    await mark('Sent to Buffer, no answer yet.');
+    const { post, full: noPlace, message } = await buffer.create({ mediaId, kind: b.kind, title: b.title, text: b.caption, dueAt: b.post_now ? 'now' : b.slot_iso });
+    if (noPlace) { note(b, b.post_now ? 'failed' : 'waiting', b.post_now ? `Buffer has no free place: ${message}` : full); await save(rows); return true; }
+    b.buffer_post_id = post.id; b.attempts += 1; await save(rows);   // the ID first: from here on the post can always be found
+    if (!post.assets.length && post.status === 'scheduled') { await buffer.remove(post.id); throw new buffer.BufferError('refused', 'Buffer took the text without the picture, so it was taken back.'); }
+    adopt(b, post);
+    if (b.post_now) { if (b.status === 'scheduled') note(b, 'pending', 'Buffer is sending it.'); await save(rows); await follow(b, rows); }
+  } catch (e) {
+    const sent = b.li_result === 'Sent to Buffer, no answer yet.';
+    if (b.buffer_post_id ? e.kind !== 'refused' : sent && !['refused', 'wait'].includes(e.kind)) note(b, 'pending', 'Buffer did not answer, so it may or may not be booked.');
+    else if (['wait', 'unknown'].includes(e.kind) && !b.post_now) note(b, 'waiting', e.message);   // it never left, so its time is kept
+    else note(b, 'failed', e.message);
+    await save(rows);
+    return !['wait', 'unknown'].includes(e.kind);
+  }
+  await save(rows);
+  return true;
+}
+
+/** Sends rows in order. Once Buffer is full or wants quiet, the rest wait instead of failing. */
+async function sendAll(bookings, rows) {
+  let go = true;
+  for (const b of bookings) {
+    if (go) go = await sendToBuffer(b, rows);
+    else { note(b, b.post_now ? 'failed' : 'waiting', 'Not sent yet. Send it again later.'); await save(rows); }
+    console.log(`${b.asset_id}: ${b.status}, ${b.li_result}`);
+  }
+}
+
+/** One sentence for what became of these bookings. Throws it when any of them did not make it. */
+function outcome(bookings) {
+  if (bookings.length > 1) {
+    const n = (s) => bookings.filter((b) => b.status === s).length;
+    const text = [['scheduled', 'booked'], ['posted', 'posted'], ['waiting', 'waiting for a free place'], ['pending', 'without a clear answer'], ['failed', 'failed']].filter(([s]) => n(s)).map(([s, w]) => `${n(s)} ${w}`).join(', ');
+    if (n('failed') || n('pending')) throw new Refused(`${text}.`);
+    return `${text[0].toUpperCase()}${text.slice(1)}.`;
+  }
+  const [b] = bookings;
+  if (b.status === 'scheduled') return `Goes out ${label(b)}.`;
+  if (b.status === 'posted') return 'Posted on LinkedIn.';
+  if (b.status === 'waiting') return b.li_result.startsWith('Buffer is full') ? `Saved. It waits for a free place, for ${label(b)}.` : `Saved, not sent yet. ${b.li_result}`;
+  if (b.status === 'pending' && b.li_result === 'Buffer is sending it.') return 'Buffer is sending it now.';
+  if (b.status === 'pending') throw new Refused('Buffer did not answer, so the post may be booked. Sync in a few minutes before trying again.');
+  throw new Refused(b.li_result);
+}
+
+/**
+ * The one way a new booking starts. `wanted` rows: { asset_id, slot?, caption?, source_run?, now?, override? }.
+ * Checks every rule, then returns { bookings, skipped } without writing anything.
+ */
+async function check(wanted, calendar) {
+  const assets = new Map(JSON.parse(await readFile(ASSETS_PATH, 'utf8')).map((a) => [a.asset_id, a]));
+  const tz = (await loadSlots()).timezone;
+  const bookings = []; const skipped = [];
+  for (const w of wanted) {
+    const a = assets.get(w.asset_id); const caption = w.caption || a?.caption || '';
+    const taken = [...calendar.filter(isTaken), ...bookings];
+    const mine = taken.filter((b) => b.asset_id === w.asset_id);
+    const native = (b) => isNative(b) && at(b) > Date.now();   // still ahead, inside LinkedIn
+    const refuse = async () => {
+      if (!a) return 'it is not in the index, sync first';
+      if (a.manual_only) return 'an article cover is uploaded by hand, never scheduled';
+      if (!w.override && mine.some((b) => !(w.now && native(b)))) { const b = mine.find((x) => !native(x)) || mine[0]; return b.status === 'pending' ? 'an earlier try has no clear answer yet, sync first' : at(b) > Date.now() ? `it is already booked for ${label(b)}` : `it already went out ${label(b)}`; }
+      if (!w.now) {
+        if (Number.isNaN(Date.parse(w.slot?.slot_iso))) return 'it has no valid time';
+        if (at(w.slot) < Date.now() + 30 * MIN) return 'the time must be at least 30 minutes away';
+        if (taken.some((b) => at(b) === at(w.slot))) return 'another post already has that time';
+      }
+      const twin = !w.override && taken.find((b) => b.asset_id !== w.asset_id && sameText(b.caption, caption));
+      if (twin) return `another post already uses this caption (${label(twin)})`;
+      return incomplete(a, caption);
+    };
+    const why = await refuse();
+    if (why) { skipped.push({ asset_id: w.asset_id, why }); continue; }
+    const t = now(); const slot = w.now ? { slot_iso: t, slot_local: slotLocal(t, tz) } : { slot_iso: w.slot.slot_iso, slot_local: w.slot.slot_local || slotLocal(w.slot.slot_iso, tz) };
+    const old = calendar.findLast((b) => b.asset_id === a.asset_id && b.status === 'failed' && heldId(b));
+    bookings.push({
+      asset_id: a.asset_id, type: a.type, kind: a.kind, title: a.title || a.slug, media_path: a.media_path, caption,
+      ...(w.source_run ? { source_run: w.source_run } : {}), ...slot, ...(w.now ? { post_now: true } : {}), ...(old ? { replaces_post_id: heldId(old) } : {}),
+      status: 'pending', attempts: 0, li_result: '', updated_at_utc: now(),
+    });
+  }
+  return { bookings, skipped };
+}
+
+/** Checks, shows and books `wanted`. A new booking replaces the failed tries of its post, never a live row. */
+async function book(wanted, calendar, skippedBefore, opts) {
+  const { bookings, skipped } = await check(wanted, calendar);
+  const all = [...skippedBefore, ...skipped];
+  for (const s of all) console.log(`skip ${s.asset_id} (${s.why})`);
+  console.log(`to schedule: ${bookings.length}`);
+  for (const b of bookings) console.log(`  ${b.slot_local}  ${b.type}/${b.kind}  ${b.asset_id}`);
+  if (all.length) process.exitCode = 1;   // asked for something that will not happen
+  if (!bookings.length) throw new Refused(all.length === 1 ? `Not booked: ${all[0].why}.` : `Nothing was booked: ${plural(all.length, 'post')} refused.`);
+  if (opts.dryRun) { console.log('dry-run: nothing written, nothing sent'); return ''; }
+  await assertLive(bookings);
+  const rows = [...calendar.filter((r) => isTaken(r) || !bookings.some((b) => b.asset_id === r.asset_id)), ...bookings];
+  await save(rows);
+  await sendAll(bookings, rows);
+  return outcome(bookings) + (all.length ? ` ${plural(all.length, 'post')} refused.` : '');
+}
+
+const locked = (opts, fn) => (opts.dryRun ? loadCalendar().then(fn) : withCalendarLock(async (rows) => { if (expire(rows).length) await save(rows); return fn(rows); }));
+
+async function modeApply(opts) {
+  if (!opts.ids?.length) throw new Error('apply needs --ids <id1,id2,...>');
+  if (opts.override && opts.ids.length !== 1) throw new Error('--override posts one asset at a time');
+  return locked(opts, async (rows) => {
+    if (opts.override) return book([{ asset_id: opts.ids[0], now: true, override: true }], rows, [], opts);
+    const slots = await loadSlots(); const types = new Map(JSON.parse(await readFile(ASSETS_PATH, 'utf8')).map((a) => [a.asset_id, a.type]));
+    const reserved = []; const wanted = []; const skipped = [];
+    for (const asset_id of opts.ids) {
+      if (wanted.length >= opts.max) { skipped.push({ asset_id, why: 'over --max' }); continue; }
+      if (!types.has(asset_id) || rows.some((b) => b.asset_id === asset_id && isTaken(b))) { wanted.push({ asset_id }); continue; }   // check() says why, and it keeps no slot
+      let slot; try { slot = nextFreeSlot(types.get(asset_id), rows, slots, reserved); } catch (e) { skipped.push({ asset_id, why: e.message }); continue; }
+      if (!slot) { skipped.push({ asset_id, why: 'no free slot in the window' }); continue; }
+      reserved.push(slot.slot_iso); wanted.push({ asset_id, slot });
+    }
+    return book(wanted, rows, skipped, opts);
+  });
+}
+
+async function modeApplyPlan(opts) {
+  const plan = await readPlan(opts);
+  return locked(opts, async (rows) => {
+    const held = plan.length === 1 && plan[0].now && rows.find((b) => b.asset_id === plan[0].asset_id && (b.status === 'waiting' || (b.status === 'scheduled' && b.buffer_post_id)));
+    if (held && !opts.dryRun) return moveToNow(held, plan[0].caption_override || held.caption, rows);
+    return book(plan.map((p) => ({ asset_id: p.asset_id, now: p.now === true, slot: p, caption: p.caption_override, source_run: p.source_run })), rows, [], opts);
+  });
+}
+
+/** What stops this caption from replacing the one of booking b, or ''. */
+const badCaption = (b, caption, rows) => {
+  const twin = rows.find((r) => r !== b && isTaken(r) && r.asset_id !== b.asset_id && sameText(r.caption, caption));
+  return twin ? `another post already uses this caption (${label(twin)})` : incomplete({ slug: b.asset_id, ...b }, caption);
+};
+
+/** Post now for a post Buffer already has, or that waits for it: the same booking goes out, once. */
+async function moveToNow(b, caption, rows) {
+  const why = await badCaption(b, caption, rows);
+  if (why) throw new Refused(`Not posted: ${why}.`);
+  const before = { ...b }; const t = now();
+  const moved = { caption, slot_iso: t, slot_local: slotLocal(t, b.slot_local.split(' ').at(-1)), post_now: true };
+  await assertLive([{ ...b, ...moved }]);
+  const putBack = async (reason) => { for (const k of Object.keys(b)) delete b[k]; Object.assign(b, before); await save(rows); throw new Refused(`Not posted, still ${before.status === 'waiting' ? 'waiting' : 'booked'} for ${label(b)}. ${reason}`); };
+  if (b.status === 'waiting') {
+    Object.assign(b, moved);
+    await sendToBuffer(b, rows);
+    if (b.status === 'failed' && !b.buffer_post_id) await putBack(b.li_result);
+    return outcome([b]);
+  }
+  try {
+    if (caption !== b.caption) { const post = await buffer.edit(b.buffer_post_id, { text: caption }); b.caption = caption; adopt(b, post); before.caption = b.caption; await save(rows); }
+    const post = await buffer.sendNow(b.buffer_post_id);
+    Object.assign(b, moved); adopt(b, post);
+  } catch (e) {
+    const post = await buffer.get(b.buffer_post_id).catch(() => undefined);
+    if (post && !['scheduled', 'sending', 'sent'].includes(post.status)) { adopt(b, post); await save(rows); throw new Refused(b.li_result); }
+    if (post?.status === 'scheduled') await putBack(e.message);
+    if (post) { Object.assign(b, moved); adopt(b, post); } else { Object.assign(b, { post_now: true }); note(b, 'pending', 'Buffer did not answer, so it may have gone out.'); await save(rows); throw new Refused('Buffer did not answer, so the post may be out. Sync before trying again.'); }
+  }
+  if (b.status === 'scheduled') note(b, 'pending', 'Buffer is sending it.');
+  await save(rows);
+  await follow(b, rows);
+  return outcome([b]);
+}
+
+async function modeEdit(opts) {
+  const [p] = await readPlan(opts);
+  return withCalendarLock(async (rows) => {
+    const b = rows.find((r) => r.asset_id === p.asset_id && isTaken(r) && at(r) === Date.parse(p.slot_iso));
+    if (!b) throw new Refused('That booking is no longer there. Sync to see what changed.');
+    if (isNative(b)) throw new Refused('LinkedIn holds this one, so change it there.');
+    if (!['waiting', 'scheduled'].includes(b.status)) throw new Refused(b.status === 'posted' ? 'It already went out.' : 'Its last step has no clear answer yet. Sync first.');
+    if (at(b) < Date.now()) throw new Refused('Its time has passed. Sync first.');
+    const caption = p.caption ?? b.caption; const iso = p.new_slot_iso || b.slot_iso; const moved = Date.parse(iso) !== at(b);
+    if (moved && !(Date.parse(iso) > Date.now() + 30 * MIN)) throw new Refused('Not changed: the time must be at least 30 minutes away.');
+    if (moved && rows.some((r) => r !== b && isTaken(r) && at(r) === Date.parse(iso))) throw new Refused('Not changed: another post already has that time.');
+    const why = await badCaption(b, caption, rows);
+    if (why) throw new Refused(`Not changed: ${why}.`);
+    const next = { caption, slot_iso: iso, slot_local: slotLocal(iso, b.slot_local.split(' ').at(-1)) };
+    await assertLive([{ ...b, ...next }]);
+    if (b.buffer_post_id) {
+      let post;
+      try { post = await buffer.edit(b.buffer_post_id, { ...(caption === b.caption ? {} : { text: caption }), ...(moved ? { dueAt: iso } : {}) }); }
+      catch (e) {
+        post = await buffer.get(b.buffer_post_id).catch(() => undefined);
+        if (post) { adopt(b, post); await save(rows); }
+        if (!post || !sameText(post.text, caption) || Date.parse(post.dueAt) !== Date.parse(iso)) throw new Refused(e.kind === 'unknown' && !post ? 'Buffer did not answer, so the change may be missing. Sync to see.' : `Not changed. ${e.message}`);
+      }
+      Object.assign(b, next); adopt(b, post);
+    } else Object.assign(b, next, { updated_at_utc: now() });
+    await save(rows);
+    return outcome([b]);
+  });
+}
+
+async function modeSend() {
+  return withCalendarLock(async (rows) => {
+    const late = expire(rows).length; if (late) await save(rows);
+    const waiting = rows.filter((b) => b.status === 'waiting').sort((a, b) => at(a) - at(b));
+    if (!waiting.length) return late ? `Nothing sent: the time of ${plural(late, 'waiting post')} passed.` : 'Nothing is waiting.';
+    const free = buffer.LIMIT - rows.filter((r) => r.buffer_post_id && r.status === 'scheduled' && at(r) > Date.now()).length;
+    if (free < 1) throw new Refused('Buffer is still full.');
+    await assertLive([]);
+    const ready = []; const held = [];
+    for (const b of waiting) await assertLive([b]).then(() => ready.push(b), (e) => held.push(note(b, 'waiting', `Held back: ${e.message}`)));   // one rewrite without its approval must not stop the others
+    if (held.length) await save(rows);
+    if (!ready.length) throw new Refused(held[0].li_result);
+    const batch = ready.slice(0, free);
+    await sendAll(batch, rows);
+    if (batch.every((b) => b.status === 'waiting')) throw new Refused(batch[0].li_result);
+    return outcome(batch) + (held.length ? ` ${plural(held.length, 'post')} held back until approved.` : '');
+  });
+}
+
+/** Settles every row Buffer has a say in. Reads Buffer, changes only the calendar, sends nothing. */
+async function modeSync() {
+  return withCalendarLock(async (rows) => {
+    const changes = expire(rows).length; if (changes) await save(rows);
+    const open = rows.filter((b) => b.status === 'pending' || (b.status === 'scheduled' && b.buffer_post_id));
+    let changed = changes; const gone = new Set();
+    // A failed post can be retried by hand in Buffer. After a week nobody does.
+    for (const b of rows.filter((r) => r.status === 'failed' && heldId(r) && Date.now() - Date.parse(r.updated_at_utc) < 7 * 24 * 60 * MIN)) {
+      const post = await buffer.get(heldId(b));
+      if (['sent', 'sending', 'scheduled'].includes(post?.status) && adopt(b, post).status !== 'failed') { changed += 1; await save(rows); console.log(`${b.asset_id}: ${b.status}, ${b.li_result}`); }
+    }
+    if (open.length) {
+      const since = new Date(Math.min(...open.map((b) => Date.parse(b.attempted_at || b.updated_at_utc))) - 10 * MIN).toISOString();
+      const posts = await buffer.list({ since }); const byId = new Map(posts.map((p) => [p.id, p]));
+      const known = new Set(rows.map((b) => b.buffer_post_id).filter(Boolean));
+      for (const b of open) {
+        const was = JSON.stringify([b.status, b.slot_iso, b.caption]); const settled = Date.now() - Date.parse(b.attempted_at || b.updated_at_utc) > 5 * MIN;
+        // No ID: the answer to our create was lost. A post nobody claims, made since then, is ours if it says the same.
+        // With other words it may be ours or a hand-made one: only a person can tell, so the row stays locked.
+        const sinceTry = (p) => Date.parse(p.createdAt) - Date.parse(b.attempted_at || b.updated_at_utc);
+        const stray = b.buffer_post_id ? [] : posts.filter((p) => !known.has(p.id) && sinceTry(p) > -2 * MIN);
+        const mine = b.buffer_post_id ? byId.get(b.buffer_post_id) || await buffer.get(b.buffer_post_id) : stray.find((p) => sameText(p.text, b.caption));
+        if (mine) { known.add(mine.id); adopt(b, mine); }
+        else if (!settled) continue;   // too soon to say it is not there
+        else if (stray.some((p) => sinceTry(p) < 5 * MIN)) { b.li_result = 'Buffer holds a post from the same minutes with other words. Check it in Buffer.'; continue; }
+        else if (!b.buffer_post_id) note(b, 'failed', 'Buffer never got it.');
+        else if (at(b) < Date.now()) note(b, 'posted', 'No longer in Buffer, and its time has passed.');   // never offer it again on a guess
+        else gone.add(b);
+        if (gone.has(b) || was !== JSON.stringify([b.status, b.slot_iso, b.caption])) { changed += 1; console.log(`${b.asset_id}: ${gone.has(b) ? 'deleted in Buffer, booking removed' : `${b.status}, ${b.li_result}`}`); }
+      }
+      await save(rows.filter((b) => !gone.has(b)));
+    }
+    await writeJsonAtomic(join(DB_DIR, 'synced.json'), { synced_at: now() });
+    return changed ? `Synced, ${plural(changed, 'change')}.` : 'Synced, nothing changed.';
+  });
 }
 
 async function modePlan() {
-  const slots = await loadSlots();
-  const calendar = await loadCalendar();
-  const counts = calendar.reduce((m, b) => ((m[b.status] = (m[b.status] || 0) + 1), m), {});
-  console.log(`calendar=${CALENDAR_PATH}`);
-  console.log(`bookings=${calendar.length} ${JSON.stringify(counts)}`);
-  // schedulable types come from the managed slot pools, same derivation as
-  // dashboard-data.mjs; manual-only types (article) have no pool and stay out
-  const managed = [...new Set((slots.pools || []).filter((p) => p.managed).flatMap((p) => p.types || []))];
-  for (const type of managed) {
-    const s = nextFreeSlot(type, calendar, slots);
-    console.log(`next ${type}: ${s ? s.slot_local : '(full)'}`);
-  }
-  for (const b of calendar.filter((x) => LIVE.has(x.status)).sort((a, b2) => a.slot_iso.localeCompare(b2.slot_iso))) {
-    console.log(`  ${b.slot_local}  ${b.status.padEnd(9)} ${b.asset_id}`);
-  }
+  const slots = await loadSlots(); const calendar = await loadCalendar();
+  console.log(`calendar=${CALENDAR_PATH}\nbookings=${calendar.length} ${JSON.stringify(calendar.reduce((m, b) => ((m[b.status] = (m[b.status] || 0) + 1), m), {}))}`);
+  for (const type of new Set((slots.pools || []).filter((p) => p.managed).flatMap((p) => p.types || []))) console.log(`next ${type}: ${nextFreeSlot(type, calendar, slots)?.slot_local || '(full)'}`);
+  for (const b of calendar.filter((x) => isTaken(x) && at(x) > Date.now()).sort((a, c) => at(a) - at(c))) console.log(`  ${b.slot_local}  ${b.status.padEnd(9)} ${isNative(b) ? 'linkedin' : 'buffer  '} ${b.asset_id}`);
 }
 
-const rightNow = (timeZone) => { const d = new Date(); return { slot_iso: d.toISOString(), slot_local: `${d.toLocaleString('sv-SE', { timeZone }).slice(0, 16)} ${timeZone}` }; };
+/** LinkedIn's Chrome is loaded only for bookings that live inside LinkedIn. */
+const linkedin = () => import('./linkedin-core.mjs');
 
-/** Does booking b replace calendar row r? With --override another live booking of the same asset stays on record. */
-const replaces = (b, r, opts) => r.asset_id === b.asset_id && !(opts.override && LIVE.has(r.status) && r.slot_iso !== b.slot_iso);
-
-/** Book requested assets into free slots. Returns { bookings, calendar, skipped }. */
-async function book(opts) {
-  const assets = await loadAssets();
-  const byId = new Map(assets.map((a) => [a.asset_id, a]));
-  const slots = await loadSlots();
-  const calendar = await loadCalendar();
-  const liveByAsset = new Map(calendar.filter((b) => LIVE.has(b.status)).map((b) => [b.asset_id, b]));
-  const reserved = [];
-  const bookings = [];
-  const skipped = [];
-  for (const id of opts.ids) {
-    const a = byId.get(id);
-    if (!a) { skipped.push(`${id} (not in assets.json)`); continue; }
-    if (liveByAsset.has(id) && !opts.override) { skipped.push(`${id} (already ${liveByAsset.get(id).status} @ ${liveByAsset.get(id).slot_local})`); continue; }
-    if (a.manual_only) { skipped.push(`${id} (manual_only: article covers are uploaded by hand at publish time, never scheduled)`); continue; }
-    const missing = await incomplete(a);
-    if (missing) { skipped.push(`${id} (ERROR, incomplete post: ${missing})`); process.exitCode = 1; continue; }
-    if (bookings.length >= opts.max) { skipped.push(`${id} (over --max)`); continue; }
-    // poolForType throws for a type with no managed pool; one bad id must not abort the batch
-    let slot;
-    try { slot = opts.override ? rightNow(slots.timezone) : nextFreeSlot(a.type, calendar, slots, reserved); }
-    catch (e) { skipped.push(`${id} (${e.message})`); continue; }
-    if (!slot) { skipped.push(`${id} (no free ${a.type} slot in window)`); continue; }
-    reserved.push(slot.slot_iso);
-    bookings.push({
-      asset_id: a.asset_id, type: a.type, kind: a.kind, title: a.title || a.slug,
-      media_path: a.media_path, caption: a.caption,
-      slot_local: slot.slot_local, slot_iso: slot.slot_iso,
-      status: 'pending', attempts: 0, li_result: '', updated_at_utc: utc(), ...(opts.override ? { post_now: true } : {}),
-    });
-  }
-  return { bookings, calendar, skipped };
-}
-
-async function modeApply(opts) {
-  if (!opts.ids || !opts.ids.length) throw new Error('apply needs --ids <id1,id2,...>');
-  if (opts.override && opts.ids.length !== 1) throw new Error('--override posts one asset at a time');
-  const run = async () => {
-    const { bookings, calendar, skipped } = await book(opts);
-    for (const s of skipped) console.log(`skip ${s}`);
-    console.log(`to schedule: ${bookings.length}`);
-    if (!bookings.length && skipped.length) process.exitCode = 1;   // asked for something, booked nothing
-    for (const b of bookings) console.log(`  ${b.slot_local}  ${b.type}/${b.kind}  ${b.asset_id}`);
-    if (opts.dryRun) { console.log('dry-run: no calendar write, no browser'); return; }
-    if (!bookings.length) return;
-    await assertApproved(bookings);
-    const rows = [...calendar.filter((r) => !bookings.some((b) => replaces(b, r, opts))), ...bookings];
-    await writeCalendar(rows);
-    await scheduleBookings(bookings, rows, opts);
-  };
-  // the read that picks slots and the pending write must sit under the same lock as the
-  // LinkedIn loop, or a second run books from a stale calendar (dry-run only reads)
-  return opts.dryRun ? run() : withCalendarLock(run);
-}
-
-/** Shared LinkedIn loop: schedule each pending booking, persisting calendar after every attempt. */
-async function scheduleBookings(bookings, rows, opts) {
-  // caller holds withCalendarLock (PACS0007)
-  let abort = null;
-  try {
-  await runWithChrome(opts, async ({ page, sessionId, client }) => {
-    await ensureLogin(page, opts);
-    for (const b of bookings) {
-      // Another run may have scheduled this asset while we were booking; a fresh read guards
-      // against a double LinkedIn post before we spend the side effect.
-      const live = !opts.override && (await loadCalendar()).find((r) => r.asset_id === b.asset_id && (r.status === 'scheduled' || r.status === 'verified'));
-      if (live) {
-        b.status = live.status; b.li_result = `already ${live.status} @ ${live.slot_local}, skipped`;
-        b.attempts += 1; b.updated_at_utc = utc();
-        console.log(`skip ${b.asset_id}: ${b.li_result}`);
-        continue;
-      }
-      try {
-        await clearTransientUi(page);
-        await navigate(page, client, sessionId, 'https://www.linkedin.com/feed/');
-        await new Promise((r) => setTimeout(r, 1500));
-        const result = await scheduleOne(page, client, sessionId, b);
-        b.status = 'scheduled'; b.li_result = result;
-      } catch (error) {
-        b.status = 'failed'; b.li_result = String(error.message || error).slice(0, 240);
-        const hook = await saveHookReport(page, HOOKS_DIR, `fail-${b.asset_id.replace(/[^a-z0-9]+/gi, '_')}`).catch(() => '');
-        const shot = await screenshot(page, SHOTS_DIR, `fail-${b.asset_id.replace(/[^a-z0-9]+/gi, '_')}`).catch(() => '');
-        console.log(`failed ${b.asset_id}: ${b.li_result} hook=${hook} shot=${shot}`);
-      }
-      b.attempts += 1; b.updated_at_utc = utc();
-      const merged = [...rows.filter((r) => !replaces(b, r, opts)), b];
-      await writeCalendar(merged);
-      rows.length = 0; rows.push(...merged);
-      if (b.status === 'scheduled') console.log(b.li_result);
-      await new Promise((r) => setTimeout(r, 3000));
-    }
-  });
-  } catch (e) { abort = e; }
-  finally {
-    // A booking that never reached scheduleOne (login timeout, Chrome failed to launch, a crash
-    // before its turn) never touched LinkedIn, so it is safe to release: flip it to failed so the
-    // asset and its slot stop counting as live. Attempted rows keep their own outcome.
-    const stranded = bookings.filter((b) => b.status === 'pending' && b.attempts === 0);
-    if (stranded.length) {
-      const why = `not attempted: ${String((abort && abort.message) || 'run ended early').slice(0, 200)}`;
-      for (const b of stranded) { b.status = 'failed'; b.li_result = why; b.updated_at_utc = utc(); }
-      await writeCalendar([...rows.filter((r) => !stranded.some((b) => replaces(b, r, opts))), ...stranded]);
-      console.log(`released ${stranded.length} unattempted booking(s): ${why}`);
-    }
-  }
-  if (abort) throw abort;
-  const ok = bookings.filter((b) => b.status === 'scheduled').length;
-  console.log(`done: ${ok}/${bookings.length} scheduled`);
-  if (ok < bookings.length) process.exitCode = 1;
+async function ensureLogin(li, page, opts) {
+  if (await li.isLoggedIn(page)) return;
+  if (opts.headless) throw new Error('Not logged in and running headless. Run "discover" once to authenticate the profile.');
+  console.log(`Log in to LinkedIn in the opened Chrome window. Waiting up to ${opts.loginTimeout}s...`);
+  if (!await li.waitForLogin(page, opts.loginTimeout)) throw new Error('LinkedIn login was not detected before timeout');
 }
 
 /**
- * apply-plan: schedule assets into EXPLICIT slots picked in the Studio week planner.
- * Plan file: [{ asset_id, slot_iso, slot_local, caption_override?, source_run? }]. Bypasses the parity pools on purpose
- * (that is the point of dragging), so fluxograms and any future managed type schedule fine.
- * Validation still refuses: unknown asset, manual_only, an asset with a live booking,
- * a slot already live-taken, a duplicate slot inside the plan, or a slot < 30 min away.
- */
-async function modeApplyPlan(opts) {
-  if (!opts.plan) throw new Error('apply-plan needs --plan <plan.json>');
-  const plan = JSON.parse(await readFile(opts.plan, 'utf8'));
-  if (!Array.isArray(plan) || !plan.length) throw new Error('plan file is empty');
-  const run = async () => {
-  const assets = await loadAssets();
-  const byId = new Map(assets.map((a) => [a.asset_id, a]));
-  const calendar = await loadCalendar();
-  const liveByAsset = new Map(calendar.filter((b) => LIVE.has(b.status)).map((b) => [b.asset_id, b]));
-  const liveSlots = new Set(calendar.filter((b) => LIVE.has(b.status)).map((b) => b.slot_iso));
-  const seen = new Set();
-  const bookings = [];
-  const skipped = [];
-  const minMs = Date.now() + 30 * 60e3;
-  for (const p of plan) {
-    const a = byId.get(p.asset_id);
-    if (!a) { skipped.push(`${p.asset_id} (not in assets.json)`); continue; }
-    if (a.manual_only) { skipped.push(`${p.asset_id} (manual_only)`); continue; }
-    const missing = await incomplete({ ...a, caption: p.caption_override || a.caption });
-    if (missing) { skipped.push(`${p.asset_id} (ERROR, incomplete post: ${missing})`); process.exitCode = 1; continue; }
-    if (liveByAsset.has(p.asset_id)) { skipped.push(`${p.asset_id} (already ${liveByAsset.get(p.asset_id).status} @ ${liveByAsset.get(p.asset_id).slot_local})`); continue; }
-    if (!p.slot_iso || Number.isNaN(Date.parse(p.slot_iso))) { skipped.push(`${p.asset_id} (bad slot_iso)`); continue; }
-    if (Date.parse(p.slot_iso) < minMs) { skipped.push(`${p.asset_id} (slot ${p.slot_local || p.slot_iso} is in the past / < 30 min away)`); continue; }
-    if (liveSlots.has(p.slot_iso)) { skipped.push(`${p.asset_id} (slot ${p.slot_local || p.slot_iso} already booked)`); continue; }
-    if (seen.has(p.slot_iso)) { skipped.push(`${p.asset_id} (slot ${p.slot_local || p.slot_iso} duplicated in plan)`); continue; }
-    seen.add(p.slot_iso);
-    bookings.push({
-      asset_id: a.asset_id, type: a.type, kind: a.kind, title: a.title || a.slug,
-      media_path: a.media_path, caption: p.caption_override || a.caption,
-      ...(p.source_run ? { source_run: p.source_run } : {}),
-      slot_local: p.slot_local || p.slot_iso, slot_iso: p.slot_iso,
-      status: 'pending', attempts: 0, li_result: '', updated_at_utc: utc(),
-    });
-  }
-  for (const s of skipped) console.log(`skip ${s}`);
-  console.log(`to schedule: ${bookings.length}`);
-  if (!bookings.length && skipped.length) process.exitCode = 1;
-  for (const b of bookings) console.log(`  ${b.slot_local}  ${b.type}/${b.kind}  ${b.asset_id}`);
-  if (opts.dryRun) { console.log('dry-run: no calendar write, no browser'); return; }
-  if (!bookings.length) return;
-  await assertApproved(bookings);
-  const rows = [...calendar.filter((b) => !bookings.find((nb) => nb.asset_id === b.asset_id)), ...bookings];
-  await writeCalendar(rows);
-  await scheduleBookings(bookings, rows, opts);
-  };
-  return opts.dryRun ? run() : withCalendarLock(run);
-}
-
-/**
- * Remove scheduled LinkedIn posts for the given asset ids and free their calendar slots.
- * The counterpart to apply: `unschedule --ids X` then `apply --ids X` cleanly replaces a post
- * (e.g. after fixing its caption). Only touches assets with a live booking; deleteScheduledPost
- * refuses to act unless exactly one scheduled post matches the booking's slot.
+ * Takes bookings off the schedule and frees their time. A waiting row is dropped, one in Buffer is deleted there,
+ * one inside LinkedIn is deleted in Chrome (deleteScheduledPost acts only when exactly one post matches the slot).
  */
 async function modeUnschedule(opts) {
-  if (!opts.ids || !opts.ids.length) throw new Error('unschedule needs --ids <id1,id2,...>');
-  // PACS0007 — the whole read -> LinkedIn delete -> write runs under the calendar lock, so a
-  // booking another run makes meanwhile cannot be overwritten by this run's stale snapshot
-  const run = async () => {
-  const calendar = await loadCalendar();
-  const targets = [];
-  for (const id of new Set(opts.ids)) {
-    const live = calendar.filter((b) => b.asset_id === id && LIVE.has(b.status) && !b.post_now);   // a post_now row is already public
-    if (!live.length) { console.log(`skip ${id} (no live booking)`); continue; }
-    targets.push(...live);
-  }
-  console.log(`to unschedule: ${targets.length}`);
-  for (const b of targets) console.log(`  ${b.slot_local}  ${b.type}/${b.kind}  ${b.asset_id}`);
-  if (opts.dryRun) { console.log('dry-run: no LinkedIn change, no calendar write'); return; }
-  if (!targets.length) return;
-
-  const removed = new Set();
-  await runWithChrome(opts, async ({ page, sessionId, client }) => {
-    await ensureLogin(page, opts);
-    for (const b of targets) {
+  if (!opts.ids?.length) throw new Error('unschedule needs --ids <id1,id2,...>');
+  return locked(opts, async (rows) => {
+    const targets = rows.filter((b) => opts.ids.includes(b.asset_id) && (!opts.slot || at(b) === Date.parse(opts.slot)) && (b.status === 'waiting' || (['scheduled', 'verified'].includes(b.status) && (b.buffer_post_id || at(b) > Date.now()))));
+    console.log(`to unschedule: ${targets.length}`);
+    for (const b of targets) console.log(`  ${b.slot_local}  ${isNative(b) ? 'linkedin' : 'buffer'}  ${b.asset_id}`);
+    if (!targets.length) throw new Refused('Nothing to cancel: it is not booked, or it already went out.');
+    if (opts.dryRun) { console.log('dry-run: nothing changed'); return ''; }
+    const removed = new Set(); const problems = [];
+    const drop = async (b) => { removed.add(b); await save(rows.filter((r) => !removed.has(r))); };
+    for (const b of targets.filter((x) => !isNative(x))) {
       try {
-        await clearTransientUi(page);
-        await navigate(page, client, sessionId, 'https://www.linkedin.com/feed/');
-        await new Promise((r) => setTimeout(r, 1500));
-        const result = await deleteScheduledPost(page, b.slot_local, { client, sessionId });
-        console.log(`${b.asset_id}: ${result}`);
-        removed.add(`${b.asset_id} ${b.slot_iso}`);
-      } catch (error) {
-        const msg = String(error.message || error).slice(0, 240);
-        const shot = await screenshot(page, SHOTS_DIR, `unschedule-fail-${b.asset_id.replace(/[^a-z0-9]+/gi, '_')}`).catch(() => '');
-        console.log(`failed ${b.asset_id}: ${msg} shot=${shot}`);
-      }
-      await new Promise((r) => setTimeout(r, 2000));
+        if (b.buffer_post_id) {
+          const post = await buffer.get(b.buffer_post_id);
+          if (post && ['sent', 'sending'].includes(post.status)) { adopt(b, post); await save(rows.filter((r) => !removed.has(r))); throw new Refused('Too late: it already went out.'); }
+          if (post) await buffer.remove(post.id);
+        }
+        await drop(b);
+      } catch (e) { problems.push(e.kind === 'unknown' ? 'Buffer did not answer, so it may still go out. Sync, then try again.' : e.message); console.log(`failed ${b.asset_id}: ${e.message}`); }
     }
+    const native = targets.filter(isNative);
+    if (native.length) {
+      const li = await linkedin();
+      await li.runWithChrome(opts, async ({ page, sessionId, client }) => {
+        await ensureLogin(li, page, opts);
+        for (const b of native) {
+          try {
+            await li.clearTransientUi(page);
+            await li.navigate(page, client, sessionId, 'https://www.linkedin.com/feed/');
+            await li.sleep(1500);
+            console.log(`${b.asset_id}: ${await li.deleteScheduledPost(page, b.slot_local, { client, sessionId })}`);
+            await drop(b);
+          } catch (error) {
+            problems.push(String(error.message || error).slice(0, 240));
+            const shot = await li.screenshot(page, SHOTS_DIR, `unschedule-fail-${b.asset_id.replace(/[^a-z0-9]+/gi, '_')}`).catch(() => '');
+            console.log(`failed ${b.asset_id}: ${problems.at(-1)} shot=${shot}`);
+          }
+          await li.sleep(2000);
+        }
+      });
+    }
+    if (problems.length) throw new Refused(problems.length === 1 ? problems[0] : `${plural(removed.size, 'booking')} cancelled, ${problems.length} not. ${problems[0]}`);
+    return `${removed.size === 1 ? 'Booking' : `${removed.size} bookings`} cancelled.`;
   });
-
-  if (removed.size) await writeCalendar((await loadCalendar()).filter((b) => !removed.has(`${b.asset_id} ${b.slot_iso}`)));
-  console.log(`done: ${removed.size}/${targets.length} unscheduled`);
-  };
-  return opts.dryRun ? run() : withCalendarLock(run);
 }
 
 async function modeDiscover(opts) {
-  await runWithChrome(opts, async ({ page }) => {
-    await ensureLogin(page, opts);
-    const shot = await screenshot(page, SHOTS_DIR, 'discover').catch(() => '');
+  const li = await linkedin();
+  await li.runWithChrome(opts, async ({ page }) => {
+    await ensureLogin(li, page, opts);
+    const shot = await li.screenshot(page, SHOTS_DIR, 'discover').catch(() => '');
     console.log(`logged_in=true screenshot=${shot}`);
   });
 }
@@ -345,28 +504,28 @@ async function modeDiscover(opts) {
 /**
  * verify: read LinkedIn's own Scheduled tab and diff it against the calendar. The calendar records
  * intent and the publisher's own claim; LinkedIn's list is the only proof a post is actually booked.
- * Checks, for every live future booking: a row exists at that date and time and its caption starts
+ * Buffer's posts are not there; sync covers those. Checks, for every future native booking: a row exists at that date and time and its caption starts
  * the same; flags duplicate slots; lists rows LinkedIn has that the calendar does not (informational,
  * e.g. posts scheduled by hand). Exits 1 on any missing row, caption mismatch or duplicate.
  */
 async function modeVerify(opts) {
   const calendar = await loadCalendar();
-  const now = Date.now();
-  const expected = calendar.filter((b) => (b.status === 'scheduled' || b.status === 'verified') && Date.parse(b.slot_iso) > now + 60e3);
-  console.log(`calendar: ${expected.length} live future bookings`);
+  const expected = calendar.filter((b) => isNative(b) && at(b) > Date.now() + MIN);
+  console.log(`calendar: ${expected.length} future bookings inside LinkedIn`);
   const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
   let bad = false;
-  await runWithChrome(opts, async ({ page }) => {
-    await ensureLogin(page, opts);
-    const list = await readScheduledList(page);
+  const li = await linkedin();
+  await li.runWithChrome(opts, async ({ page }) => {
+    await ensureLogin(li, page, opts);
+    const list = await li.readScheduledList(page);
     const byWhen = new Map(list.entries.map((e) => [e.when, e]));
     const missing = []; const capBad = [];
     for (const b of expected) {
-      const when = scheduledRowLabel(b.slot_local); const got = byWhen.get(when);
+      const when = li.scheduledRowLabel(b.slot_local); const got = byWhen.get(when);
       if (!got) missing.push(`${b.asset_id} @ ${when}`);
       else if (!norm(got.cap).startsWith(norm(b.caption).slice(0, 25))) capBad.push(`${b.asset_id} @ ${when}: LinkedIn "${norm(got.cap).slice(0, 40)}" vs calendar "${norm(b.caption).slice(0, 40)}"`);
     }
-    const expWhen = new Set(expected.map((b) => scheduledRowLabel(b.slot_local)));
+    const expWhen = new Set(expected.map((b) => li.scheduledRowLabel(b.slot_local)));
     const extra = list.entries.filter((e) => !expWhen.has(e.when)).map((e) => `${e.when} "${norm(e.cap).slice(0, 40)}"`);
     const dup = list.entries.length - byWhen.size;
     console.log(`LinkedIn: Scheduled (${list.count}), ${list.entries.length} rows read`);
@@ -376,25 +535,26 @@ async function modeVerify(opts) {
     if (dup) console.log(`  DUPLICATE slots on LinkedIn: ${dup}`);
     if (list.count !== null && list.count !== list.entries.length) console.log(`  WARNING: label says ${list.count} but ${list.entries.length} rows were read`);
     bad = missing.length > 0 || capBad.length > 0 || dup > 0;
-    await screenshot(page, SHOTS_DIR, 'verify').catch(() => '');
+    await li.screenshot(page, SHOTS_DIR, 'verify').catch(() => '');
   });
   console.log(bad ? 'verify: MISMATCH' : 'verify: OK');
   if (bad) process.exitCode = 1;
 }
 
+const MODES = { plan: modePlan, apply: modeApply, 'apply-plan': modeApplyPlan, edit: modeEdit, send: modeSend, sync: modeSync, unschedule: modeUnschedule, verify: modeVerify, discover: modeDiscover };
+
 async function main() {
   const opts = parseArgs();
-  if (['help', '--help', '-h'].includes(opts.mode)) {
-    console.log('Usage:\n  publish.mjs plan\n  publish.mjs discover [--headful]\n  publish.mjs apply --ids <id1,id2> [--dry-run] [--headful] [--max N]\n  publish.mjs apply-plan --plan <plan.json> [--dry-run] [--headful]\n  publish.mjs unschedule --ids <id1,id2> [--dry-run] [--headful]\n  publish.mjs verify [--headful]');
-    return;
-  }
-  if (opts.mode === 'plan') return modePlan();
-  if (opts.mode === 'apply-plan') return modeApplyPlan(opts);
-  if (opts.mode === 'discover') return modeDiscover(opts);
-  if (opts.mode === 'apply') return modeApply(opts);
-  if (opts.mode === 'unschedule') return modeUnschedule(opts);
-  if (opts.mode === 'verify') return modeVerify(opts);
-  throw new Error(`Unknown mode: ${opts.mode}`);
+  if (['help', '--help', '-h'].includes(opts.mode)) { console.log(`publish.mjs ${Object.keys(MODES).join(' | ')}   (options are at the top of this file)`); return; }
+  if (!MODES[opts.mode]) throw new Error(`Unknown mode: ${opts.mode}`);
+  if (opts.dryRun && ['send', 'edit', 'sync'].includes(opts.mode)) throw new Error(`${opts.mode} has no dry run`);
+  const message = await MODES[opts.mode](opts);
+  if (message) console.log(`${message}\nRESULT ${JSON.stringify({ ok: true, message })}`);
 }
 
-main().catch((e) => { console.error(e.stack || e.message); process.exit(1); });
+main().catch((e) => {
+  const expected = e instanceof Refused || e instanceof buffer.BufferError;
+  console.error(expected ? e.message : e.stack || e.message);
+  console.log(`RESULT ${JSON.stringify({ ok: false, error: noPaths(e.message) })}`);
+  process.exitCode = 1;
+}).finally(() => process.stdout.write('', () => process.exit()));   // a Drive read that never returns must not keep the run alive

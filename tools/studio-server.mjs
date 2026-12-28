@@ -1,21 +1,20 @@
 #!/usr/bin/env node
 /**
- * studio-server.mjs — run Pietro Studio standalone, no Claude needed. Lives at pietro-dispatch root:
- * the hub (index.html) and schedule (dashboard.html) are the operating layer of dispatch.
+ * studio-server.mjs — run Pietro Studio on this Mac, no Claude needed. It serves the pages at the repo root
+ * and gives them a backend:
  *
  *   node tools/studio-server.mjs [--port 8770] [--no-open]
  *
- * Serves the studio folder over localhost and gives dashboard.html a live backend:
- *   GET  /api/data              assets joined with calendar + saved week plan
- *   POST /api/refresh           re-run scan-assets.mjs, then return fresh data
- *   POST /api/plan              save week placements to db/plan.json (slots computed server-side)
- *   POST /api/schedule          save plan, then spawn publish.mjs apply-plan (LinkedIn Chrome)
- *   POST /api/render            { kind, spec, slug, title, caption }: render a fluxogram or slides into work/, ready for review and `npm run deliver`
- *   POST /api/post              { post_id }: post it right now, same as `npm run dispatch -- <post_id> --override`
- *   GET  /api/run               status + log of the current/last schedule run
+ *   GET  /api/data                                         every story with its versions, status and media
+ *   POST /api/book    { post_id, local, caption }          give a post a time ("2027-01-31T09:00", studio zone)
+ *   POST /api/edit    { post_id, slot_iso, local, caption }  change a booking
+ *   POST /api/cancel  { post_id, slot_iso }                take a booking off the schedule
+ *   POST /api/now     { post_id, caption }                 post it right now, once
+ *   POST /api/send    {}                                   send waiting posts into Buffer's free places
+ *   POST /api/sync    {}                                   rescan the queue, then read back from Buffer
+ *   POST /api/render  { kind, spec, slug, title, caption } render a fluxogram or slides into work/, ready for review and `npm run deliver`
  *
- * Placements arrive as { asset_id, local: { y, m, d, h } } in the studio timezone;
- * slot_iso is derived here with the same DST-safe conversion the slot engine uses.
+ * Every booking route runs publish.mjs, which owns the calendar, waits for it, and answers { ok, message, data } or { error, data }.
  */
 import { createServer } from 'node:http';
 import { readFile, writeFile, stat, mkdir, readdir, realpath, rm } from 'node:fs/promises';
@@ -23,19 +22,15 @@ import { createReadStream } from 'node:fs';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
-import { loadSlots, loadCalendar, zonedLocalToUtcIso } from './slot-engine.mjs';
-import { buildDashboard } from './dashboard-data.mjs';
+import { loadSlots, loadCalendar, isNative, slotFromLocal } from './slot-engine.mjs';
+import { buildStories } from './dashboard-data.mjs';
 import { putFile } from '../pipeline/deliver.mjs';
 import { postType } from '../pipeline/post-types.mjs';
 import { writeJsonAtomic } from './atomic-json.mjs';
 import { findPost } from './post-id.mjs';
-import { loadConfig } from '../pipeline/social/config.mjs';
 
 const TOOLS_DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(TOOLS_DIR, '..');
-const DB_DIR = join(ROOT, 'db');
-const PLAN_PATH = join(DB_DIR, 'plan.json');
-const LIVE = new Set(['pending', 'scheduled', 'verified']);
 
 function arg(name, fallback) { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : fallback; }
 // 8765 is permanently held by the rclone WebDAV mount for the Drive; Studio defaults to 8770
@@ -45,10 +40,11 @@ const MAX_PORT_TRIES = 20;
 const NO_OPEN = process.argv.includes('--no-open');
 
 // sibling mounts: the hub opens generator templates and the fluxogram editor straight
-// from Studio, /queue/ serves the media thumbs and /assets/bg-db/ the editor's background library (PACS0011).
+// from Studio, /queue/ and /assets/linkedin-images-2160/ serve the full-size pictures (dashboard-data.mjs) and /assets/bg-db/ the editor's background library (PACS0011).
 const MOUNTS = [
   { prefix: '/renderer/', root: resolve(ROOT, 'renderer') },
   { prefix: '/queue/',    root: resolve(ROOT, '..', '..', 'queue') },
+  { prefix: '/assets/linkedin-images-2160/', root: resolve(ROOT, '..', '..', 'assets', 'linkedin-images-2160') },
   { prefix: '/assets/bg-db/', root: resolve(ROOT, '..', '..', 'assets', 'bg-db') },
 ];
 
@@ -57,13 +53,10 @@ const QUOTES_TSV = resolve(ROOT, 'quotes', 'quotes.tsv');
 // renderer/pdf-report/style.css imports the brand tokens from the sibling pietro.works repo
 const TOKENS_CSS = resolve(ROOT, '..', 'pietro.works', 'design', 'pietro-tokens.css');
 const ALIASES = { '/renderer/quotes.tsv': QUOTES_TSV, '/pietro.works/design/pietro-tokens.css': TOKENS_CSS };
-// the static root is the repo, so keep source, data and VCS out of reach; Studio pages only need
-// db/dashboard.json (static fallback) and db/thumbs/ from db/
-const DENY = [/^\/\./, /^\/node_modules\//, /^\/tools\//, /^\/pipeline\//, /^\/work\//, /^\/db\/(?!dashboard\.json$|thumbs\/)/];
+// the static root is the repo, so keep source, data and VCS out of reach; Studio pages only need db/thumbs/ from db/
+const DENY = [/^\/\./, /^\/node_modules\//, /^\/tools\//, /^\/pipeline\//, /^\/work\//, /^\/quotes\//, /^\/db\/(?!thumbs\/)/];
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.svg': 'image/svg+xml', '.pdf': 'application/pdf', '.tsv': 'text/tab-separated-values; charset=utf-8', '.woff2': 'font/woff2' };
-
-const run = { proc: null, log: '', exitCode: null, startedAt: null };
 
 // ---- render from the editors ----
 // A render is staged, never delivered: work/<kind>-<DATE>-<slug>/ is what a skill run leaves behind, so it
@@ -140,8 +133,6 @@ async function renderKind({ kind, spec, slug, title, caption }) {
   return { ok: code === 0, staged: `work/${name}`, next: `npm run deliver -- work/${name}`, log: log.slice(-4000) };
 }
 
-function pad2(n) { return String(n).padStart(2, '0'); }
-
 async function readBody(req) {
   const chunks = [];
   for await (const c of req) chunks.push(c);
@@ -154,47 +145,69 @@ function send(res, code, obj) {
   res.end(body);
 }
 
-async function loadPlan() {
-  try { const p = JSON.parse(await readFile(PLAN_PATH, 'utf8')); return Array.isArray(p) ? p : []; }
-  catch { return []; }
-}
-
-async function apiData() {
-  // no card limit: assets sort by date and undated quotes sit last, so any cap hides the whole quote library
-  const [dashboard, calendar, plan, slots] = await Promise.all([buildDashboard(Infinity), loadCalendar(), loadPlan(), loadSlots()]);
-  return { ...dashboard, calendar, plan, tzNowIso: new Date().toISOString(), timezone: slots.timezone };
-}
-
-function spawnNode(args, onLine) {
-  return new Promise((resolveP) => {
+function spawnNode(args, onLine, input = '') {
+  return new Promise((resolveP, rejectP) => {
     const p = spawn(process.execPath, args, { cwd: ROOT });
-    const eat = (c) => { for (const l of c.toString().split('\n')) if (l.trim()) onLine(l); };
-    p.stdout.on('data', eat); p.stderr.on('data', eat);
-    p.on('close', (code) => resolveP(code));
+    let rest = '';   // a line can arrive in two pieces
+    const eat = (c) => { const lines = (rest + c).split('\n'); rest = lines.pop(); for (const l of lines) if (l.trim()) onLine(l); };
+    for (const out of [p.stdout, p.stderr]) out.setEncoding('utf8').on('data', eat);
+    p.on('error', rejectP);
+    p.on('close', (code) => { if (rest.trim()) onLine(rest); resolveP(code); });
+    p.stdin.on('error', () => {}).end(input);
   });
 }
 
-/** Turn client placements into validated plan rows with server-computed slots. */
-async function buildPlanRows(placements) {
-  const slots = await loadSlots();
-  const calendar = await loadCalendar();
-  const liveSlots = new Set(calendar.filter((b) => LIVE.has(b.status)).map((b) => b.slot_iso));
-  const liveAssets = new Set(calendar.filter((b) => LIVE.has(b.status)).map((b) => b.asset_id));
-  const seen = new Set();
-  const rows = []; const rejected = [];
-  for (const p of placements || []) {
-    const L = p.local || {};
-    if (!p.asset_id || ![L.y, L.m, L.d, L.h].every(Number.isInteger)) { rejected.push({ ...p, reason: 'malformed' }); continue; }
-    const slot_iso = zonedLocalToUtcIso({ year: L.y, month: L.m, day: L.d, hour: L.h, minute: 0 }, slots.timezone);
-    const slot_local = `${L.y}-${pad2(L.m)}-${pad2(L.d)} ${pad2(L.h)}:00 ${slots.timezone}`;
-    if (Date.parse(slot_iso) < Date.now() + 30 * 60e3) { rejected.push({ asset_id: p.asset_id, slot_local, reason: 'past or < 30 min away' }); continue; }
-    if (liveSlots.has(slot_iso)) { rejected.push({ asset_id: p.asset_id, slot_local, reason: 'slot already booked' }); continue; }
-    if (liveAssets.has(p.asset_id)) { rejected.push({ asset_id: p.asset_id, slot_local, reason: 'asset already scheduled' }); continue; }
-    if (seen.has(slot_iso)) { rejected.push({ asset_id: p.asset_id, slot_local, reason: 'duplicate slot in plan' }); continue; }
-    seen.add(slot_iso);
-    rows.push({ asset_id: p.asset_id, slot_iso, slot_local });
-  }
-  return { rows, rejected };
+const fail = (code, message) => Object.assign(new Error(message), { code });
+
+// ---- booking ----
+// One publisher at a time, claimed before anything is awaited: the second half of a double click is refused, not
+// queued, so it can never post again. A sync sends nothing, so it waits its turn and the others wait for it.
+let running = null;
+async function publish(name, args, plan) {
+  while (running && (running.name === 'sync') !== (name === 'sync')) await running.done;
+  if (running) throw fail(409, running.name === 'sync' ? 'A sync is already running.' : 'Another post is still being sent. Try again in a moment.');
+  let release; running = { name, done: new Promise((r) => { release = r; }) };
+  try {
+    let result = null; let last = '';
+    await spawnNode([join(TOOLS_DIR, 'publish.mjs'), ...args], (l) => {
+      if (l.startsWith('RESULT ')) result = JSON.parse(l.slice(7)); else { last = l; console.log(l); }
+    }, plan ? JSON.stringify(plan) : '');
+    if (!result) throw fail(500, `The run stopped early. Sync before trying again. (${last.slice(0, 120)})`);
+    if (!result.ok) throw fail(422, result.error);
+    return result.message;
+  } finally { running = null; release(); }
+}
+
+const theTime = async (local) => slotFromLocal(local, (await loadSlots()).timezone);
+/** LinkedIn's own bookings are out of Buffer's reach, and a click here must not open a Chrome window. */
+async function booking(asset_id, slot_iso) {
+  const row = (await loadCalendar()).find((b) => b.asset_id === asset_id && b.status !== 'failed' && Date.parse(b.slot_iso) === Date.parse(slot_iso));
+  if (!row) throw fail(409, 'That booking is no longer there. Sync to see what changed.');
+  if (isNative(row)) throw fail(409, 'LinkedIn holds this one, so change it there.');
+}
+
+const ACTIONS = {
+  async book({ post_id, local, caption }) { const { asset_id } = await findPost(post_id); return publish('book', ['apply-plan', '--plan', '-'], [{ asset_id, ...await theTime(local), caption_override: text(caption) }]); },
+  async edit({ post_id, slot_iso, local, caption }) {
+    const { asset_id } = await findPost(post_id); await booking(asset_id, slot_iso); const to = await theTime(local);
+    return publish('edit', ['edit', '--plan', '-'], [{ asset_id, slot_iso, new_slot_iso: to.slot_iso, new_slot_local: to.slot_local, caption: text(caption) }]);
+  },
+  async cancel({ post_id, slot_iso }) { const { asset_id } = await findPost(post_id); await booking(asset_id, slot_iso); return publish('cancel', ['unschedule', '--ids', asset_id, '--slot', slot_iso]); },
+  async now({ post_id, caption }) { const { asset_id } = await findPost(post_id); return publish('now', ['apply-plan', '--plan', '-'], [{ asset_id, now: true, caption_override: text(caption) }]); },
+  async send() { return publish('send', ['send']); },
+  async sync() {
+    const said = []; let log = '';
+    const scanned = await spawnNode([join(TOOLS_DIR, 'scan-assets.mjs')], (l) => { log += `${l}\n`; });   // booking may go on meanwhile
+    if (scanned !== 0) { console.error(log); said.push('New posts could not be read from the queue.'); }
+    const answer = await publish('sync', ['sync']).catch((e) => { said.push(`Buffer could not be checked: ${e.message}`); });
+    if (said.length === 2) throw fail(502, said.join(' '));
+    return [answer, ...said].filter(Boolean).join(' ');
+  },
+};
+/** An emptied caption is a mistake to report, not a reason to fall back to the old text. */
+function text(caption) {
+  if (typeof caption !== 'string' || !caption.trim()) throw fail(400, 'The caption is empty.');
+  return caption.trim();
 }
 
 const server = createServer(async (req, res) => {
@@ -202,8 +215,8 @@ const server = createServer(async (req, res) => {
     const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
     const path = url.pathname;
 
-    // POSTs start renders and LinkedIn runs: accept only JSON from Studio's own origin, so a
-    // web page in another tab cannot fire a no-cors text/plain POST at /api/schedule
+    // POSTs start renders and send posts: accept only JSON from Studio's own origin, so a
+    // web page in another tab cannot fire a no-cors text/plain POST at /api/now
     if (req.method === 'POST') {
       const origin = req.headers.origin;
       const host = req.headers.host || '';
@@ -213,48 +226,17 @@ const server = createServer(async (req, res) => {
       }
     }
 
-    if (path === '/api/data' && req.method === 'GET') return send(res, 200, await apiData());
+    if (path === '/api/data' && req.method === 'GET') return send(res, 200, await buildStories());
 
-    if (path === '/api/refresh' && req.method === 'POST') {
-      let log = '';
-      const code = await spawnNode([join(TOOLS_DIR, 'scan-assets.mjs')], (l) => { log += `${l}\n`; });
-      if (code !== 0) return send(res, 500, { error: 'scan-assets failed', log });
-      return send(res, 200, { ok: true, log, data: await apiData() });
-    }
-
-    if (path === '/api/plan' && req.method === 'POST') {
-      const body = await readBody(req);
-      const { rows, rejected } = await buildPlanRows(body.placements);
-      await writeJsonAtomic(PLAN_PATH, rows);
-      return send(res, 200, { ok: true, saved: rows.length, rejected });
-    }
-
-    if (path === '/api/schedule' && req.method === 'POST') {
-      if (run.proc) return send(res, 409, { error: 'a schedule run is already in progress' });
-      const body = await readBody(req);
-      const { rows, rejected } = await buildPlanRows(body.placements);
-      if (!rows.length) return send(res, 400, { error: 'nothing schedulable in the plan', rejected });
-      await writeJsonAtomic(PLAN_PATH, rows);
-      run.log = ''; run.exitCode = null; run.startedAt = new Date().toISOString();
-      run.proc = spawn(process.execPath, [join(TOOLS_DIR, 'publish.mjs'), 'apply-plan', '--plan', PLAN_PATH], { cwd: ROOT });
-      const eat = (c) => { run.log += c.toString(); if (run.log.length > 200000) run.log = run.log.slice(-100000); };
-      run.proc.stdout.on('data', eat); run.proc.stderr.on('data', eat);
-      run.proc.on('close', (code) => { run.exitCode = code; run.proc = null; });
-      return send(res, 200, { ok: true, planned: rows.length, rejected });
-    }
-
-    // POST BUTTON (server): the hover button on dashboard.html calls this with the post's own ID
-    if (path === '/api/post' && req.method === 'POST') {
-      const { post_id } = await readBody(req);
-      const post = await findPost(post_id);
-      if (!(await loadConfig()).safety.allowLive) return send(res, 409, { error: 'safety.allowLive is false in pipeline/social/config.json' });
-      if (run.proc) return send(res, 409, { error: 'another LinkedIn run is in progress' });
-      run.log = ''; run.exitCode = null; run.startedAt = new Date().toISOString();
-      run.proc = spawn(process.execPath, [join(TOOLS_DIR, 'publish.mjs'), 'apply', '--ids', post.asset_id, '--override'], { cwd: ROOT });
-      const eat = (c) => { run.log += c.toString(); };
-      run.proc.stdout.on('data', eat); run.proc.stderr.on('data', eat);
-      run.proc.on('close', (code) => { run.exitCode = code; run.proc = null; });
-      return send(res, 200, { ok: true });
+    const action = req.method === 'POST' && path.startsWith('/api/') && path.slice(5);
+    if (action && Object.hasOwn(ACTIONS, action)) {
+      try {
+        const message = await ACTIONS[action](await readBody(req));
+        return send(res, 200, { ok: true, message, data: await buildStories() });
+      } catch (e) {
+        if (!Number.isInteger(e.code)) console.error(e);
+        return send(res, Number.isInteger(e.code) ? e.code : 400, { error: e.message, data: await buildStories().catch(() => undefined) });
+      }
     }
 
     if (path === '/api/render' && req.method === 'POST') {
@@ -267,10 +249,6 @@ const server = createServer(async (req, res) => {
       } catch (e) {
         return send(res, 400, { error: String(e.message || e) });
       } finally { renderBusy = false; }
-    }
-
-    if (path === '/api/run' && req.method === 'GET') {
-      return send(res, 200, { running: Boolean(run.proc), exitCode: run.exitCode, startedAt: run.startedAt, log: run.log.slice(-8000) });
     }
 
     // static files, path-confined to the studio folder or an allowed sibling mount
@@ -290,7 +268,7 @@ const server = createServer(async (req, res) => {
     if (!info || !info.isFile()) { res.writeHead(404); return res.end(); }
     const ext = extname(file).toLowerCase();
     const head = { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Content-Length': info.size };
-    if (ext === '.html' || ext === '.json') head['Cache-Control'] = 'no-store';   // edits reach the browser without a hard refresh
+    if (['.html', '.json', '.css', '.js', '.mjs'].includes(ext)) head['Cache-Control'] = 'no-store';   // edits reach the browser without a hard refresh
     res.writeHead(200, head);
     createReadStream(file).pipe(res);
   } catch (e) {

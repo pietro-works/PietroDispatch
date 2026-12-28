@@ -9,8 +9,8 @@
  *
  * The Claude stage is unchanged: its output is the caption already in db/assets.json.
  * Nothing posts by itself: run ends at human review, and --live also needs an approval and
- * safety.allowLive (safety.mjs). Without --live, publish stops at publish.mjs --dry-run: no browser, no calendar write.
- * Posting uses the same visible Chrome and signed-in profile as every other post.
+ * safety.allowLive (safety.mjs). Without --live, publish stops at publish.mjs --dry-run: nothing sent, no calendar write.
+ * Posting goes through Buffer, like every other post.
  */
 import { spawn } from 'node:child_process';
 import { readFile, mkdir } from 'node:fs/promises';
@@ -21,7 +21,7 @@ import { RunRecord } from './records.mjs';
 import { rewrite } from './rewrite.mjs';
 import { askApproval } from './safety.mjs';
 import { writeJsonAtomic } from '../../tools/atomic-json.mjs';
-import { loadCalendar, loadSlots, partsInZone, zonedLocalToUtcIso } from '../../tools/slot-engine.mjs';
+import { loadCalendar, loadSlots, slotFromLocal } from '../../tools/slot-engine.mjs';
 
 const SECRET = /key|token|secret|passw|credential/i;
 const publisherEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !SECRET.test(k)));
@@ -57,21 +57,12 @@ function runPublisher(args) {
   });
 }
 
-async function slotFrom(text) {
-  const m = /^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)$/.exec(text || '');
-  if (!m) throw new Error('--slot must be "YYYY-MM-DD HH:MM"');
-  const tz = (await loadSlots()).timezone || 'Europe/Warsaw';
-  const [year, month, day, hour, minute] = m.slice(1).map(Number);
-  const slot_iso = zonedLocalToUtcIso({ year, month, day, hour, minute }, tz);
-  const back = partsInZone(new Date(slot_iso), tz);   // Feb 31 or a skipped DST hour would land on another time
-  if (back.month !== month || back.day !== day || back.hour !== hour || back.minute !== minute) throw new Error(`--slot is not a real time in ${tz}: ${text}`);
-  return { slot_iso, slot_local: `${text} ${tz}` };
-}
+const slotFrom = async (text) => slotFromLocal(text, (await loadSlots()).timezone);
 
 async function publish(rec, o) {
   const slot = await slotFrom(o.slot);
   const text = await rec.getText('02-openai');
-  const id = rec.data.run_id;
+  const id = rec.data.run_id; let booked;
   await rec.step(o.live ? 'publish_live' : 'publish_dry_run', async (s) => {
     Object.assign(s, slot);
     const plans = join(ROOT, 'db', 'social', 'plans'); await mkdir(plans, { recursive: true });
@@ -82,10 +73,10 @@ async function publish(rec, o) {
     if (!o.live) return;
     // the calendar row, not publish.mjs' exit code, is the evidence
     const row = (await loadCalendar()).find((b) => b.asset_id === rec.data.asset_id && b.source_run === id);
-    if (row?.status !== 'scheduled' || row.caption !== text) throw new Error(`not scheduled: ${row?.li_result || 'no calendar row for this run'}`);
-    s.result = row.li_result;
+    if (!['scheduled', 'waiting'].includes(row?.status) || row.caption !== text) throw new Error(`not scheduled: ${row?.li_result || 'no calendar row for this run'}`);
+    s.result = row.li_result; booked = row.status;   // waiting: Buffer is full, Studio's Send button takes it from there
   });
-  await rec.finish(o.live ? 'scheduled' : 'dry_run_ok');
+  await rec.finish(o.live ? booked : 'dry_run_ok');
   console.log(`${rec.data.status} ${id}`);
 }
 
