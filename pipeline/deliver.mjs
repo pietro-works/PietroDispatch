@@ -24,6 +24,7 @@ import { postType } from './post-types.mjs';
 import { archiveOne } from './archive-to-dispatch-posts.mjs';
 import { indexFolder } from '../tools/scan-assets.mjs';
 import { writeJsonAtomic } from '../tools/atomic-json.mjs';
+import { isTaken, loadCalendar } from '../tools/slot-engine.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ENV = resolve(HERE, '..', '..', '..');
@@ -78,8 +79,8 @@ async function collect(staging) {
     if (!files.has('meta.json')) throw new Error(`candidate ${nn} has cards or captions but no meta/${nn}.json`);
     const meta = JSON.parse(await readFile(files.get('meta.json'), 'utf8'));
     if (!/^[\w-]+$/.test(meta.slug || '')) throw new Error(`meta/${nn}.json needs a slug`);
-    const dir = join(date, `candidate-${nn}-${meta.slug}`);
-    if (sent[nn] && sent[nn] !== dir) throw new Error(`candidate ${nn} was already delivered as ${sent[nn]}; a new slug or number would post it twice. Put the old slug back in meta/${nn}.json`);
+    const dir = sent[nn] || join(date, `candidate-${nn}-${meta.slug}`);   // the queue number may differ from the staged one
+    if (basename(dir).replace(/^candidate-\d+-/, '') !== meta.slug) throw new Error(`candidate ${nn} was already delivered as ${dir}; a new slug would post it twice. Put the old slug back in meta/${nn}.json`);
     out.push({ nn, dir, files });
   }
   return { type, posts: out, sent };
@@ -91,6 +92,15 @@ const validate = (dir) => new Promise((res) => {
     res(e ? (lines.filter((l) => /FAIL/.test(l)).join('\n') || lines.join('\n').trim() || e.message) : '');
   });
 });
+
+/** A booking keeps the caption it was made with, and the picture too once it has left this Mac. Says so; changes nothing. */
+async function warnBooked(assets, changed, log) {
+  const rows = await loadCalendar().catch((e) => { log(`could not check the bookings: ${e.message}`); return []; });
+  for (const a of assets) for (const b of rows.filter((r) => r.asset_id === a.asset_id && isTaken(r) && Date.parse(r.slot_iso) > Date.now())) {
+    const old = [b.caption.trim() !== a.caption.trim() && 'caption', b.status !== 'waiting' && changed.has(basename(a.media_path)) && 'picture'].filter(Boolean);
+    if (old.length) log(`WARNING ${a.asset_id} is booked for ${b.slot_local} with another ${old.join(' and ')}; this delivery does not change the booking. Edit or rebook it in Studio.`);
+  }
+}
 
 export async function deliver(staging, { dryRun = false, log = console.log } = {}) {
   const src = resolve(staging);
@@ -123,11 +133,13 @@ export async function deliver(staging, { dryRun = false, log = console.log } = {
       if (sent) { sent[p.nn] = p.dir; await writeJsonAtomic(join(src, SENT), sent); }
       // the marker goes last: until it lands, the scanner does not see a half-copied post
       const names = (await readdir(p.ready)).sort((a, b) => type.marker.test(a) - type.marker.test(b));
-      for (const n of names) await putFile(join(p.ready, n), join(p.queue, n));
+      const changed = new Set();
+      for (const n of names) if (await putFile(join(p.ready, n), join(p.queue, n))) changed.add(n);
       const { nnn, prefix } = await archiveOne({ folder: p.queue, type: type.id, archive: join(ENV, 'dispatch-posts') });
       const assets = await indexFolder(type.id, p.queue);
       done.push({ type: type.id, queue: p.queue, archived: `${prefix}-${nnn}`, assets: assets.map((a) => a.asset_id) });
       log(`delivered ${p.dir} as ${prefix}-${nnn}`);
+      await warnBooked(assets, changed, log);
     }
     return done;
   } finally { await rm(tmp, { recursive: true, force: true }); }
