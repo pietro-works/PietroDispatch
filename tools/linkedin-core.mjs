@@ -693,6 +693,10 @@ export function scheduledRowLabel(slotLocal) {
 
 const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/** With nothing booked the tab loses its number and shows one sentence and a Schedule button. */
+const EMPTY_LIST = '/Scheduled \\(0\\)|When you schedule a post, it automatically posts/';
+const emptyNow = `(() => { ${DIALOG_SCOPE} const t = String(activeDialog.innerText || '').replace(/\\s+/g, ' '); return !/Posting [A-Z][a-z]{2}, /.test(t) && ${EMPTY_LIST}.test(t); })()`;
+
 /**
  * Open the schedule dialog's "Scheduled (N)" tab, the list of booked posts:
  * composer -> clock -> Scheduled tab. (The old separate "Scheduled posts manager" page is gone.)
@@ -707,8 +711,10 @@ export async function openScheduledPostsManager(page) {
   if (!tab) throw new Error('Could not find the Scheduled tab');
   await mouseClick(page, tab.x, tab.y);
   // wait for rows to render, or for an explicit empty list, so a row lookup never races the render
-  await waitFor(page, `(() => { ${DIALOG_SCOPE} const t = String(activeDialog.innerText || '').replace(/\\s+/g, ' '); return /Posting [A-Z][a-z]{2}, /.test(t) || /Scheduled \\(0\\)/.test(t); })()`, 15000, 'Scheduled tab rows');
+  await waitFor(page, `(() => { ${DIALOG_SCOPE} const t = String(activeDialog.innerText || '').replace(/\\s+/g, ' '); return /Posting [A-Z][a-z]{2}, /.test(t) || ${EMPTY_LIST}.test(t); })()`, 15000, 'Scheduled tab rows');
   await sleep(600);
+  // the empty screen must last: a list that is still loading may not pass for one with nothing in it
+  if (await evaluate(page, emptyNow)) { await sleep(5000); if (!await evaluate(page, emptyNow)) await waitFor(page, `(() => { ${DIALOG_SCOPE} return /Posting [A-Z][a-z]{2}, /.test(String(activeDialog.innerText || '')); })()`, 15000, 'Scheduled tab rows'); }
 }
 
 /**
@@ -730,7 +736,7 @@ async function scrollScheduledList(page) {
  */
 export async function readScheduledList(page, opts = {}) {
   if (opts.open !== false) await openScheduledPostsManager(page);
-  const snap = () => evaluate(page, `(() => { ${DIALOG_SCOPE} const t = String(activeDialog.innerText || '').replace(/\\s+/g, ' '); const m = t.match(/Scheduled \\((\\d+)\\)/); const r = activeDialog.getBoundingClientRect(); return { count: m ? Number(m[1]) : null, rows: (t.match(/Posting [A-Z][a-z]{2}, /g) || []).length, text: t, cx: Math.round(r.left + r.width / 2), cy: Math.round(r.top + r.height / 2) }; })()`);
+  const snap = () => evaluate(page, `(() => { ${DIALOG_SCOPE} const t = String(activeDialog.innerText || '').replace(/\\s+/g, ' '); const m = t.match(/Scheduled \\((\\d+)\\)/); const r = activeDialog.getBoundingClientRect(); return { count: m ? Number(m[1]) : ${EMPTY_LIST}.test(t) ? 0 : null, rows: (t.match(/Posting [A-Z][a-z]{2}, /g) || []).length, text: t, cx: Math.round(r.left + r.width / 2), cy: Math.round(r.top + r.height / 2) }; })()`);
   let cur = await snap(); let last = -1; let stable = 0;
   for (let i = 0; i < 90 && stable < 8; i += 1) {
     if (cur.count !== null && cur.rows >= cur.count) break;
@@ -762,7 +768,7 @@ export async function deleteScheduledPost(page, slotLocal, ctx = {}) {
     const re = new RegExp(${JSON.stringify(headerRe)});
     const hits = deepElements(activeDialog).filter((e) => e.children.length === 0 && re.test(String(e.innerText || '').trim()));
     const t = String(activeDialog.innerText || '').replace(/\\s+/g, ' '); const m = t.match(/Scheduled \\((\\d+)\\)/);
-    const out = { n: hits.length, count: m ? Number(m[1]) : null, rows: (t.match(/Posting [A-Z][a-z]{2}, /g) || []).length };
+    const out = { n: hits.length, count: m ? Number(m[1]) : ${EMPTY_LIST}.test(t) ? 0 : null, rows: (t.match(/Posting [A-Z][a-z]{2}, /g) || []).length };
     if (hits.length !== 1) return out;
     let row = hits[0]; for (let i = 0; i < 14 && row; i += 1, row = row.parentElement) { if (row.querySelector('svg[id^="overflow"], svg[id^="ellipses"], svg[aria-label="More options"]')) break; }
     const ovf = row && row.querySelector('svg[id^="overflow"], svg[id^="ellipses"], svg[aria-label="More options"]'); if (!ovf) return { ...out, err: 'no overflow icon in the row' };
@@ -778,6 +784,8 @@ export async function deleteScheduledPost(page, slotLocal, ctx = {}) {
     await sleep(1500); hit = await locate(false);
     if (hit.rows === lastRows) stable += 1; else { stable = 0; lastRows = hit.rows; }
   }
+  // an earlier try can delete the post and time out before it is confirmed. Only a list read to its end proves that
+  if (hit.n === 0 && hit.count !== null && hit.rows === hit.count) return `already gone from LinkedIn @ ${slotLocal} (Scheduled ${hit.count}, all read)`;
   if (hit.n !== 1) throw new Error(`Refusing to delete: expected exactly 1 scheduled post at "${label}", found ${hit.n}`);
   if (hit.err) throw new Error(`Could not locate the row menu for "${label}": ${hit.err}`);
   // rows the lazy load just added are inert until they scroll out of view and back: nudge to the top, return to the row, re-check
