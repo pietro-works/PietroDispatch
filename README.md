@@ -135,5 +135,7 @@ The brand system is proprietary. The pipeline is shared as a reference build.
 <br>
 
 <div align="center">
+<a href="https://pietro.works"><img src="docs/assets/pietro.webp" width="80" height="80" alt="Pietro Impagliazzo"></a>
+<br><br>
 <sub>Designed and built by <a href="https://pietro.works/in/brand-design/">Pietro Impagliazzo</a> for <a href="https://pietro.works">Pietro.works</a></sub>
 </div>
