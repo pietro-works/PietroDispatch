@@ -136,6 +136,10 @@ The brand system is proprietary. The pipeline is shared as a reference build.
 
 <div align="center">
 <a href="https://pietro.works"><img src="docs/assets/pietro.webp" width="80" height="80" alt="Pietro Impagliazzo"></a>
-<br><br>
-<sub>Designed and built by <a href="https://pietro.works/in/brand-design/">Pietro Impagliazzo</a> for <a href="https://pietro.works">Pietro.works</a></sub>
+<br>
+<a href="https://pietro.works">Pietro Impagliazzo</a>
+<br>
+<sub><a href="mailto:amazing@pietro.works">amazing@pietro.works</a> &nbsp;·&nbsp; <a href="https://www.linkedin.com/in/pietro-works/">LinkedIn</a></sub>
+<br>
+<sub>Wrocław, Poland &nbsp;·&nbsp; <a href="https://pietro.works/cv/">CV</a> &nbsp;·&nbsp; <a href="https://pietro.works/in/design-automation/">Design automation</a></sub>
 </div>
